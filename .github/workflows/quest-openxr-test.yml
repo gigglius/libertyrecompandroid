@@ -47,7 +47,7 @@ jobs:
         shell: pwsh
         run: |
           sdkmanager --install "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;23.2.8568313" "cmake;3.22.1"
-          sdkmanager --licenses | Out-Null
+          1..100 | ForEach-Object { "y" } | & $sdkmanager --licenses
 
       - name: Build Vulkan OpenXR sample
         shell: pwsh
