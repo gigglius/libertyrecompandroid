@@ -1,0 +1,54 @@
+name: Quest 3 OpenXR test APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-openxr-test:
+    name: Build standalone OpenXR/Vulkan cube test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build packages
+        run: |
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;25.2.9519653" "cmake;3.22.1"
+
+      - name: Check out the OpenXR/Vulkan sample
+        run: |
+          git clone --depth 1 --recurse-submodules https://github.com/danwillm/Quest-OpenXR-Vulkan.git vr-test-source
+          # Add Quest 3/3S to the sample's legacy supported-device metadata.
+          sed -i 's/quest|quest2|questpro/quest|quest2|questpro|quest3|quest3s/' vr-test-source/AndroidManifest.xml
+
+      - name: Build standalone APK
+        working-directory: vr-test-source
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/25.2.9519653
+        run: gradle --no-daemon assembleRelease
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: quest3-openxr-vulkan-test
+          path: vr-test-source/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
