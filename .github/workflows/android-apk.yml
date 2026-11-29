@@ -72,7 +72,7 @@ jobs:
         shell: pwsh
         run: |
           $androidHome = $env:ANDROID_HOME
-          if (-not $androidHome) { $androidHome = "C:\\Android\\android-sdk" }
+          if (-not $androidHome) { $androidHome = "C:\Android\android-sdk" }
           if (-not (Test-Path $androidHome)) { throw "Android SDK not found at $androidHome" }
           $tools = Get-ChildItem (Join-Path $androidHome "cmdline-tools") -Directory |
             Sort-Object Name -Descending | Select-Object -First 1
@@ -119,9 +119,6 @@ jobs:
 
       - name: Build and stage native ARM64 game libraries
         shell: bash
-        env:
-          ANDROID_HOME: ${{ env.ANDROID_HOME }}
-          JAVA_HOME: ${{ env.JAVA_HOME }}
         run: |
           set -euo pipefail
           export ANDROID_HOME="$(cygpath -u "$ANDROID_HOME")"
