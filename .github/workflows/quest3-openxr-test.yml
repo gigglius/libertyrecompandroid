@@ -49,6 +49,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: quest3-openxr-vulkan-test
-          path: vr-test-source/app/build/outputs/apk/release/*.apk
+          path: vr-test-source/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
