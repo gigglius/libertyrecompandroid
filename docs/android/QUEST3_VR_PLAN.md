@@ -1,0 +1,91 @@
+# Quest 3 OpenXR integration plan
+
+This document records the first integration pass for bringing the Android GTA IV renderer to
+Meta Quest 3. The existing Android APK is a conventional landscape SDL application; building it
+for ARM64 does not make it an OpenXR application.
+
+## Current architecture found in this fork
+
+- `os/android/app/src/main/AndroidManifest.xml` launches `LauncherActivity` and then
+  `LibertyActivity` in the `:game` process. The game activity is an SDL3 Android activity.
+- `LibertyRecomp/main.cpp` is the native game entry point. Android reaches it through SDL's
+  `SDL_main` entry point.
+- `glue/rexglue-sdk-main/src/ui/window_sdl.cpp` creates the SDL window and, on Android, obtains
+  its `ANativeWindow` to create an Android Vulkan surface.
+- `glue/rexglue-sdk-main/include/rex/ui/vulkan/presenter.h` contains a surface-backed Vulkan
+  presenter and a Vulkan swapchain. The current presentation path is tied to the SDL/Android
+  window surface.
+- `WindowSDL::HandleGamepadEvent` in `window_sdl.cpp` translates SDL gamepad buttons and
+  left-stick directions into the existing XInput-style virtual-key events. This gives a
+  potential compatibility path for controller buttons and thumbsticks after OpenXR action input
+  has been read.
+
+## Test gate: prove the Quest runtime independently
+
+The separate `Quest 3 OpenXR Tracking Test` workflow builds Khronos' `hello_xr` Vulkan sample.
+It is intentionally independent of the GTA app. On a Quest headset, it should be used to confirm:
+
+1. The app is launched as an immersive OpenXR activity and the Quest OpenXR runtime is found.
+2. The headset's six-degree-of-freedom view poses update while the user moves their head.
+3. The left and right controller spaces update when the controllers move.
+4. The sample's controller-attached objects follow their respective controllers and controller
+   action input is received.
+
+A successful CI build only proves that the sample APK compiles. Runtime tracking still needs to be
+checked on a physical Quest 3.
+
+## Renderer integration sequence
+
+### 1. OpenXR session and Android lifecycle
+
+Add OpenXR loader initialization to the Android game process, request the Android and Vulkan
+OpenXR extensions, create an OpenXR instance/system/session, and handle session state changes.
+Pause/resume and Android surface lifecycle must be coordinated with the existing SDL lifecycle.
+Do not start the normal window presenter and an XR presenter as competing owners of the same frame.
+
+### 2. Vulkan ownership and swapchain
+
+The XR runtime must be able to validate and use the Vulkan instance/device associated with the
+OpenXR session. Prefer `XR_KHR_vulkan_enable2` and its runtime-provided Vulkan creation functions,
+then adapt the RexGlue Vulkan device initialization to accept the XR-compatible instance/device
+rather than independently creating an unrelated device.
+
+Create OpenXR eye swapchains from the runtime's recommended view configuration. Each frame must
+follow the OpenXR wait/begin/acquire/wait/render/release/end sequence, using the predicted display
+time and per-eye `XrView` pose/FOV. The current `VkSurfaceKHR`/window swapchain cannot simply be
+passed to OpenXR; OpenXR swapchain images are acquired from the XR runtime.
+
+### 3. First visible renderer milestone
+
+Start with a low-risk compositor milestone: render the existing GTA frame to an off-screen Vulkan
+image, then submit that image to both OpenXR eye views as a correctly positioned virtual screen.
+This proves the GTA renderer can feed the headset compositor without pretending that the game
+camera is already stereoscopic.
+
+After that is stable, move the GTA camera/projection path to render separately for each eye using
+the OpenXR view pose and FOV. This is the step that produces world-locked stereo rather than a
+flat duplicated image. Keep the game's existing render resolution and GPU budget in mind; Quest
+needs a stable frame cadence.
+
+### 4. Controller input bridge
+
+Use OpenXR action sets and the Touch controller interaction profile. Read the left/right stick,
+buttons, trigger/grip state, and controller poses once per predicted XR frame. Feed the supported
+gameplay controls into SDL's virtual gamepad/input path so the existing XInput mapping can be
+reused where appropriate. Keep tracked controller poses as a separate XR data stream for VR hands
+and interaction rays; a button press alone is not a tracked hand pose.
+
+Initial controller testing should cover menu navigation, movement, camera direction, and ordinary
+context interactions. Do not map every gamepad input to an in-world action until the renderer and
+tracking path are stable.
+
+## Current status
+
+- Android ARM64 APK workflow: added; build result pending.
+- Khronos OpenXR Vulkan test APK workflow: added; build result pending.
+- Quest 3 runtime/head/controller tracking: not yet verified on hardware.
+- OpenXR session inside the GTA app: not implemented.
+- OpenXR eye swapchains connected to the GTA renderer: not implemented.
+- Stereo GTA camera rendering: not implemented.
+
+The separate OpenXR test app is a diagnostic gate, not the GTA IV VR port itself.
