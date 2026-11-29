@@ -99,9 +99,6 @@ jobs:
 
       - name: Build Vulkan driver proxy
         shell: bash
-        env:
-          ANDROID_HOME: ${{ env.ANDROID_HOME }}
-          JAVA_HOME: ${{ env.JAVA_HOME }}
         run: |
           set -euo pipefail
           export ANDROID_HOME="$(cygpath -u "$ANDROID_HOME")"
