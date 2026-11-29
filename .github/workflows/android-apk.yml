@@ -85,7 +85,7 @@ jobs:
         shell: pwsh
         run: |
           $sdkmanager = Join-Path (Get-ChildItem (Join-Path $env:ANDROID_HOME "cmdline-tools") -Directory |
-            Sort-Object Name -Descending | Select-Object -First 1).FullName "bin\\sdkmanager.bat"
+            Sort-Object Name -Descending | Select-Object -First 1).FullName "bin\sdkmanager.bat"
           & $sdkmanager --install "platform-tools" "platforms;android-35" "ndk;29.0.14206865" "cmake;3.31.6"
           1..100 | ForEach-Object { "y" } | & $sdkmanager --licenses
 
