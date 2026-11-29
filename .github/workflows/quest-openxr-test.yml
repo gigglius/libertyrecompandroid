@@ -40,13 +40,25 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Locate preinstalled Android SDK
+        shell: pwsh
+        run: |
+          $androidHome = $env:ANDROID_HOME
+          if (-not $androidHome) { $androidHome = "C:\Android\android-sdk" }
+          if (-not (Test-Path $androidHome)) { throw "Android SDK not found at $androidHome" }
+          $tools = Get-ChildItem (Join-Path $androidHome "cmdline-tools") -Directory |
+            Sort-Object Name -Descending | Select-Object -First 1
+          if (-not $tools) { throw "Android SDK command-line tools not found" }
+          "ANDROID_HOME=$androidHome" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "ANDROID_SDK_ROOT=$androidHome" | Out-File -FilePath $env:GITHUB_ENV -Append
+          (Join-Path $tools.FullName "bin") | Out-File -FilePath $env:GITHUB_PATH -Append
 
       - name: Install Android build packages
         shell: pwsh
         run: |
-          sdkmanager --install "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;23.2.8568313" "cmake;3.22.1"
+          $sdkmanager = Join-Path (Get-ChildItem (Join-Path $env:ANDROID_HOME "cmdline-tools") -Directory |
+            Sort-Object Name -Descending | Select-Object -First 1).FullName "bin\sdkmanager.bat"
+          & $sdkmanager --install "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;23.2.8568313" "cmake;3.22.1"
           1..100 | ForEach-Object { "y" } | & $sdkmanager --licenses
 
       - name: Build Vulkan OpenXR sample
