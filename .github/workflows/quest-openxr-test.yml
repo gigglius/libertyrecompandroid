@@ -1,0 +1,72 @@
+name: Quest 3 OpenXR Tracking Test
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/quest-openxr-test.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quest-openxr-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-hello-xr:
+    name: Build Khronos OpenXR Vulkan test APK
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out this repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check out pinned Khronos OpenXR SDK sample
+        uses: actions/checkout@v4
+        with:
+          repository: KhronosGroup/OpenXR-SDK-Source
+          ref: 040046ba7934bf01265b6e95b8a2bd674a2f20f9
+          path: OpenXR-SDK-Source
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android build packages
+        shell: pwsh
+        run: |
+          sdkmanager --install "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;23.2.8568313" "cmake;3.22.1"
+          sdkmanager --licenses | Out-Null
+
+      - name: Build Vulkan OpenXR sample
+        shell: pwsh
+        working-directory: OpenXR-SDK-Source/src/tests/hello_xr
+        run: |
+          .\gradlew.bat --no-daemon assembleVulkanDebug
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $apk = Get-ChildItem -Path build/outputs/apk -Filter *.apk -Recurse |
+            Where-Object { $_.FullName -match 'Vulkan' } |
+            Select-Object -First 1
+          if (-not $apk) { throw "Vulkan OpenXR test APK was not produced." }
+          Write-Host "Built APK: $($apk.FullName)"
+          "OPENXR_APK=$($apk.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Upload Quest OpenXR test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Quest3-OpenXR-HelloXR-Vulkan
+          path: OpenXR-SDK-Source/src/tests/hello_xr/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
