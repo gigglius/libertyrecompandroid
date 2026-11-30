@@ -33691,13 +33691,12 @@ bool Gta4NativeGraphicsSystem::RecordNativeFrame(
                   return AuthoritativeConstantState::Materialize(command.shader_state->vertex_constants);
                 })
               : std::shared_ptr<const std::vector<uint8_t>>{};
-      const uint32_t capture_hash = capture_shader ? uint32_t(capture_shader->hash >> 32) : 0;
       REXLOG_INFO(
           "gta4-vs-constants: point=draw frame={} cmd={} draw={:016X} phase={} "
-          "object={:08X} vs={:016X} shader={} hash-hi={:08X} bytes={} available={}",
+          "object={:08X} vs={:016X} shader={} bytes={} available={}",
           submitted_frame, command_index, diagnostic_draw_id_, RenderPhaseName(command.render_phase),
           command.render_phase_object, capture_shader ? capture_shader->hash : 0,
-          capture_shader ? capture_shader->filename : std::string{}, capture_hash,
+          capture_shader ? capture_shader->filename : std::string{},
           capture_shader ? capture_shader->upload_constant_bytes : 0,
           bool(capture_constants));
       if (capture_shader && capture_constants) {
