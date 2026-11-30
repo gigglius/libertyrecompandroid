@@ -15,6 +15,7 @@ include(generated/sources.cmake)
 # Title sources shared by every Graine host (macOS bundle, Android library).
 set(GTA4_APP_SOURCES
     src/main.cpp
+    src/vr/first_person_camera.cpp
     src/gta4_app.cpp
     src/gta4_frontend_hooks.cpp
     src/gta4_font_selection_trace.cpp
