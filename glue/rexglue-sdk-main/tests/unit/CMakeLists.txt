@@ -109,6 +109,7 @@ add_executable(unit_tests
     system/gta4_frontend_menu_policy_test.cpp
     system/gta4_aspect_policy_test.cpp
     system/gta4_vr_first_person_camera_test.cpp
+    system/gta4_vr_first_person_camera_test.cpp
     system/gta4_quicksave_policy_test.cpp
     system/gta4_draw_distance_policy_test.cpp
     system/gta4_frame_limiter_test.cpp
@@ -159,6 +160,7 @@ if(APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
 endif()
 
 target_sources(unit_tests PRIVATE
+    ${PROJECT_SOURCE_DIR}/gta4-recomp/src/vr/first_person_camera.cpp
     ${PROJECT_SOURCE_DIR}/gta4-recomp/src/input/context_touch_layout.cpp
     ${PROJECT_SOURCE_DIR}/gta4-recomp/src/input/context_touch_activity.cpp
     ${PROJECT_SOURCE_DIR}/gta4-recomp/src/input/context_touch_activity_layout.cpp
