@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <limits>
 
 #include "../../../gta4-recomp/src/vr/first_person_camera.h"
 
