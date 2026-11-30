@@ -114,6 +114,7 @@ jobs:
         run: |
           set -euo pipefail
           export ANDROID_HOME="$(cygpath -u "$ANDROID_HOME")"
+          export ANDROID_NDK="$ANDROID_HOME/ndk/$NDK_VER"
           export JAVA_HOME="$(cygpath -u "$JAVA_HOME")"
           bash os/android/scripts/build_driver_proxy.sh
 
@@ -122,6 +123,7 @@ jobs:
         run: |
           set -euo pipefail
           export ANDROID_HOME="$(cygpath -u "$ANDROID_HOME")"
+          export ANDROID_NDK="$ANDROID_HOME/ndk/$NDK_VER"
           export JAVA_HOME="$(cygpath -u "$JAVA_HOME")"
           bash os/android/scripts/build_native.sh 4
 
@@ -133,6 +135,7 @@ jobs:
         run: |
           set -euo pipefail
           export ANDROID_HOME="$(cygpath -u "$ANDROID_HOME")"
+          export ANDROID_NDK="$ANDROID_HOME/ndk/$NDK_VER"
           export JAVA_HOME="$(cygpath -u "$JAVA_HOME")"
           rm -f os/android/app/build/outputs/apk/debug/app-debug.apk
           bash os/android/scripts/build_apk.sh debug
