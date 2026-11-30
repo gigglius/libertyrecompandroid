@@ -108,6 +108,7 @@ add_executable(unit_tests
     system/guest_path_test.cpp
     system/gta4_frontend_menu_policy_test.cpp
     system/gta4_aspect_policy_test.cpp
+    system/gta4_vr_first_person_camera_test.cpp
     system/gta4_quicksave_policy_test.cpp
     system/gta4_draw_distance_policy_test.cpp
     system/gta4_frame_limiter_test.cpp
