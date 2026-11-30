@@ -409,6 +409,13 @@ REXCVAR_DEFINE_BOOL(gta4_vertex_color_as_rgba, false, "GTA IV/Diagnostics",
 REXCVAR_DEFINE_BOOL(gta4_trace_startup_content, false, "GTA IV/Diagnostics",
                     "Probe every rendered startup frame through the legal and loading screens");
 REXCVAR_DEFINE_BOOL(
+    gta4_capture_vertex_constants_once, false, "GTA IV/Diagnostics",
+    "Capture vertex constant registers for draws in one submitted frame, with shader and pass identity");
+REXCVAR_DEFINE_UINT32(
+    gta4_capture_vertex_constants_draw_limit, 64, "GTA IV/Diagnostics",
+    "Maximum draw records in the one-shot vertex constant capture")
+    .range(1, 256);
+REXCVAR_DEFINE_BOOL(
     gta4_validate_native_dirty_snapshots, false, "GTA IV/Diagnostics",
     "Compare reused dirty-state device snapshots against guest memory on every draw");
 REXCVAR_DEFINE_STRING(
@@ -29593,6 +29600,12 @@ bool Gta4NativeGraphicsSystem::RecordNativeFrame(
   const profile::CpuPhaseScope profile_phase(profile::CpuPhase::kRecording);
   const profile::CpuScope profile_scope(profile::CpuOp::kRecordFrame);
 
+  static std::atomic_flag vertex_constant_capture_claimed = ATOMIC_FLAG_INIT;
+  const bool capture_vertex_constants_frame =
+      REXCVAR_GET(gta4_capture_vertex_constants_once) &&
+      !vertex_constant_capture_claimed.test_and_set(std::memory_order_acq_rel);
+  uint32_t vertex_constant_capture_draws = 0;
+
   SCOPE_profile_cpu_i("gpu", "GTA4 Native RecordNativeFrame");
   BeginBulbFrame(submitted_frame);
   BeginFireFrame(command_buffer, submitted_frame);
@@ -33660,13 +33673,64 @@ bool Gta4NativeGraphicsSystem::RecordNativeFrame(
     const bool artificial_light_trace_requested =
         ShouldCaptureArtificialLightFrame(submitted_frame);
     const NativeShader* diagnostic_vertex_shader =
-        diagnostic_frame || black_output_monitor_frame || artificial_light_trace_requested || emission_probe_frame
+        diagnostic_frame || black_output_monitor_frame || artificial_light_trace_requested || emission_probe_frame ||
+                capture_vertex_constants_frame
             ? command.pipeline_state->vertex_shader_resource
             : nullptr;
     const NativeShader* diagnostic_pixel_shader =
         diagnostic_frame || black_output_monitor_frame || artificial_light_trace_requested || emission_probe_frame
             ? command.pipeline_state->pixel_shader_resource
             : nullptr;
+    if (capture_vertex_constants_frame && draw_command &&
+        vertex_constant_capture_draws < REXCVAR_GET(gta4_capture_vertex_constants_draw_limit)) {
+      ++vertex_constant_capture_draws;
+      const NativeShader* capture_shader = command.pipeline_state->vertex_shader_resource;
+      const auto capture_constants =
+          command.shader_state && command.shader_state->vertex_constants
+              ? profile::CpuCall(profile::CpuOp::kConstantMaterialize, [&] {
+                  return AuthoritativeConstantState::Materialize(command.shader_state->vertex_constants);
+                })
+              : std::shared_ptr<const std::vector<uint8_t>>{};
+      const uint32_t capture_hash = capture_shader ? uint32_t(capture_shader->hash >> 32) : 0;
+      REXLOG_INFO(
+          "gta4-vs-constants: point=draw frame={} cmd={} draw={:016X} phase={} "
+          "object={:08X} vs={:016X} shader={} hash-hi={:08X} bytes={} available={}",
+          submitted_frame, command_index, diagnostic_draw_id_, RenderPhaseName(command.render_phase),
+          command.render_phase_object, capture_shader ? capture_shader->hash : 0,
+          capture_shader ? capture_shader->filename : std::string{}, capture_hash,
+          capture_shader ? capture_shader->upload_constant_bytes : 0,
+          bool(capture_constants));
+      if (capture_shader && capture_constants) {
+        const uint32_t capture_bytes =
+            capture_shader->upload_constant_bytes == UINT32_MAX
+                ? uint32_t(kVertexConstantsSize)
+                : std::min<uint32_t>(uint32_t(kVertexConstantsSize),
+                                      std::max<uint32_t>(16, capture_shader->upload_constant_bytes));
+        const uint32_t register_count = (capture_bytes + 15u) / 16u;
+        constexpr uint32_t kRegistersPerLogLine = 8;
+        for (uint32_t first_register = 0; first_register < register_count;
+             first_register += kRegistersPerLogLine) {
+          std::string values;
+          const uint32_t end_register =
+              std::min(register_count, first_register + kRegistersPerLogLine);
+          for (uint32_t reg = first_register; reg < end_register; ++reg) {
+            values += fmt::format("{}c{}=[", values.empty() ? "" : " ", reg);
+            for (uint32_t component = 0; component < 4; ++component) {
+              const uint32_t word = LoadGuestWord(
+                  *capture_constants, size_t(reg) * 16 + size_t(component) * sizeof(uint32_t));
+              values += fmt::format("{}{:08X}:{:.9g}", component ? "," : "", word,
+                                    std::bit_cast<float>(word));
+            }
+            values += "]";
+          }
+          REXLOG_INFO(
+              "gta4-vs-constants: point=registers frame={} cmd={} draw={:016X} "
+              "vs={:016X} regs={}..{} values={}",
+              submitted_frame, command_index, diagnostic_draw_id_, capture_shader->hash,
+              first_register, end_register - 1, values);
+        }
+      }
+    }
     const uint32_t artificial_light_id = command.light_trace_id ? command.light_trace_id
                                          : IsArtificialLightRenderPhase(command.render_phase)
                                              ? command.render_phase_object
