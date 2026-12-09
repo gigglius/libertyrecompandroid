@@ -257,6 +257,15 @@ public class LibertyActivity extends SDLActivity {
         setenv("XDG_DATA_HOME", dataRoot.getAbsolutePath());
         setenv("HOME", dataRoot.getAbsolutePath());
         setenv("REX_RESOURCES_DIR", resources.getAbsolutePath());
+        File diagnostics = new File(dataRoot, "diagnostics");
+        if (!diagnostics.isDirectory() && !diagnostics.mkdirs()) {
+            Log.w(TAG, "could not create diagnostics directory " + diagnostics);
+        }
+        // Native pixel probes write here by default; env.txt may override these paths.
+        setenv("REX_GUEST_OUTPUT_PROBE_PATH",
+                new File(diagnostics, "guest_output_latest.rgba").getAbsolutePath());
+        setenv("REX_FRAME_PIXEL_PROBE_OUTPUT",
+                new File(diagnostics, "frame_pixel_probe").getAbsolutePath());
         // Turnip's GMEM (tiled) mode loses ~15% on this renderer's many small
         // passes and resolves; direct system-memory rendering is faster on the
         // Adreno 650. env.txt may override it.
