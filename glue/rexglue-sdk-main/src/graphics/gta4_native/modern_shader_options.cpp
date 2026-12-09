@@ -7,6 +7,9 @@
 REXCVAR_DEFINE_BOOL(gta4_modern_shaders, false, "GTA IV/Graphics/Post-Processing",
                     "Use modern visual shader replacements; applies on the next complete frame")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
+REXCVAR_DEFINE_BOOL(gta4_xbox360_lighting, true, "GTA IV/Graphics/Lighting",
+                    "Use GTA IV's original Xbox 360 deferred lighting, even with modern post-processing enabled")
+    .lifecycle(rex::cvar::Lifecycle::kHotReload);
 REXCVAR_DEFINE_BOOL(gta4_trace_modern_shaders, false, "GTA IV/Diagnostics",
                     "Log Modern shader execution, DoF passes, inputs, skips and periodic counts");
 REXCVAR_DEFINE_BOOL(gta4_trace_modern_shader_gpu, false, "GTA IV/Diagnostics",
@@ -15,7 +18,8 @@ REXCVAR_DEFINE_BOOL(gta4_trace_modern_shader_gpu, false, "GTA IV/Diagnostics",
 namespace rex::graphics::gta4_native {
 ModernShaderSettings ReadModernShaderSettings() {
   return {rex::cvar::Query<bool>("gta4_modern_shaders"),
-          rex::cvar::Query<bool>("gta4_disable_tlad_film_grain")};
+          rex::cvar::Query<bool>("gta4_disable_tlad_film_grain"),
+          rex::cvar::Query<bool>("gta4_xbox360_lighting")};
 }
 bool ModernShaderTraceEnabled() {
   return rex::cvar::Query<bool>("gta4_trace_modern_shaders") || ModernShaderGpuProbeEnabled() ||
@@ -48,8 +52,9 @@ void ModernShaderDiagnostics::BeginFrame(bool enabled, ModernShaderSettings sett
   enabled_ = enabled; settings_ = settings; backend_ = backend;
   if (enabled_ && changed) {
     REXLOG_INFO("gta4-modern-exec: backend={} event=settings trace-frame={} enabled={} disable-tlad-grain={} "
-        "evidence=command-encoding detail-limit=2-per-result transitions=8 summary-every=300-guest-frames",
-        backend_, frame_, settings.enabled, settings.disable_tlad_grain);
+        "xbox360-lighting={} evidence=command-encoding detail-limit=2-per-result transitions=8 "
+        "summary-every=300-guest-frames",
+        backend_, frame_, settings.enabled, settings.disable_tlad_grain, settings.use_xbox360_lighting);
     REXLOG_INFO("gta4-modern-exec: backend={} event=algorithms dof=stipple,bokeh16,tent4,depth-combine "
         "fog=radial-height-and-sky-color bloom=resolution-scaled-hue-preserving "
         "tone=gamma2.2-PQ-Frostbite32 sun=prepass,radial24,radial24,add "

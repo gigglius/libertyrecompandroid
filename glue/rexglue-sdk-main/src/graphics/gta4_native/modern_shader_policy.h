@@ -132,7 +132,13 @@ constexpr bool IsModernShader(ModernShaderFamily family) {
 struct ModernShaderSettings {
   bool enabled = false;
   bool disable_tlad_grain = false;
-  constexpr uint32_t key() const { return uint32_t(enabled) | (uint32_t(disable_tlad_grain) << 1); }
+  // Keep the title's original Xbox 360 deferred light-volume pair even when
+  // optional modern post-processing replacements are enabled.
+  bool use_xbox360_lighting = true;
+  constexpr uint32_t key() const {
+    return uint32_t(enabled) | (uint32_t(disable_tlad_grain) << 1) |
+           (uint32_t(use_xbox360_lighting) << 2);
+  }
   constexpr bool operator==(const ModernShaderSettings&) const = default;
 };
 constexpr bool AllowModernShader(uint64_t hash, ModernShaderSettings settings) {
@@ -144,6 +150,11 @@ constexpr bool AllowModernShader(uint64_t hash, ModernShaderSettings settings) {
     return true;
   if (!IsModernShader(family))
     return true;
+  // The paired smooth-volume replacement is an optional host enhancement.
+  // In Xbox 360 lighting mode, leave both stages on the original guest shader
+  // path while allowing modern fog, bloom, sky and post-processing to remain on.
+  if (family == ModernShaderFamily::kLightVolume && settings.use_xbox360_lighting)
+    return false;
   // This is an independent renderer-side veto. The guest pass-selection hook
   // also selects the grain-free pass and its matching sampler layout.
   if (family == ModernShaderFamily::kTladGrain && settings.disable_tlad_grain)

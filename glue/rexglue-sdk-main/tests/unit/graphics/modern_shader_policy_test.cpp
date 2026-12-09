@@ -41,6 +41,7 @@ struct ResetOptions {
   ~ResetOptions() {
     rex::cvar::SetFlagByName("gta4_modern_shaders", "false");
     rex::cvar::SetFlagByName("gta4_disable_tlad_film_grain", "false");
+    rex::cvar::SetFlagByName("gta4_xbox360_lighting", "true");
     rex::cvar::SetFlagByName("gta4_trace_modern_shaders", "false");
   }
 };
@@ -54,13 +55,15 @@ TEST_CASE("Modern shaders classify every shipped override and preserve video", "
     const auto family = m::ClassifyModernShader(hash);
     REQUIRE(family != m::ModernShaderFamily::kOther);
     for (bool enabled : {false, true})
-      for (bool disabled : {false, true}) {
-        const bool expected =
-            family == m::ModernShaderFamily::kVideo ||
-            family == m::ModernShaderFamily::kMotionBlur ||
-            (enabled && !(disabled && family == m::ModernShaderFamily::kTladGrain));
-        CHECK(m::AllowModernShader(hash, {enabled, disabled}) == expected);
-      }
+      for (bool disabled : {false, true})
+        for (bool xbox360 : {false, true}) {
+          const bool expected =
+              family == m::ModernShaderFamily::kVideo ||
+              family == m::ModernShaderFamily::kMotionBlur ||
+              (enabled && !(disabled && family == m::ModernShaderFamily::kTladGrain) &&
+               !(xbox360 && family == m::ModernShaderFamily::kLightVolume));
+          CHECK(m::AllowModernShader(hash, {enabled, disabled, xbox360}) == expected);
+        }
   }
   CHECK(m::AllowModernShader(0x12345678, {false, true}));
 }
@@ -85,21 +88,23 @@ TEST_CASE("Film-grain disable vetoes every modern noise variant in every selecti
 TEST_CASE("Modern light volumes and fog always retain compatible pairs", "[modern-shaders]") {
   for (auto mode : {m::ShaderOverrideMode::kPair, m::ShaderOverrideMode::kStage})
     for (uint32_t samples : {1u, 2u, 4u, 8u})
-      for (bool enabled : {false, true}) {
-        auto vs = Candidate(0xDF64C22EC010C136ull), ps = Candidate(0x458818340E2283DEull);
-        auto selected = m::ResolveModernShaderSelection(mode, {enabled, false}, vs, ps, samples);
-        CHECK(selected.vertex_override == (enabled && samples != 8));
-        CHECK(selected.pixel_override == selected.vertex_override);
-        ps.present = false;
-        selected = m::ResolveModernShaderSelection(mode, {enabled, false}, vs, ps, samples);
-        CHECK_FALSE(selected.vertex_override);
-        CHECK_FALSE(selected.pixel_override);
-        ps = Candidate(0x458818340E2283DEull);
-        vs.support_radius_bits = 0x3F000000;
-        selected = m::ResolveModernShaderSelection(mode, {enabled, false}, vs, ps, samples);
-        CHECK_FALSE(selected.vertex_override);
-        CHECK_FALSE(selected.pixel_override);
-      }
+      for (bool enabled : {false, true})
+        for (bool xbox360 : {false, true}) {
+          auto vs = Candidate(0xDF64C22EC010C136ull), ps = Candidate(0x458818340E2283DEull);
+          const m::ModernShaderSettings settings{enabled, false, xbox360};
+          auto selected = m::ResolveModernShaderSelection(mode, settings, vs, ps, samples);
+          CHECK(selected.vertex_override == (enabled && !xbox360 && samples != 8));
+          CHECK(selected.pixel_override == selected.vertex_override);
+          ps.present = false;
+          selected = m::ResolveModernShaderSelection(mode, settings, vs, ps, samples);
+          CHECK_FALSE(selected.vertex_override);
+          CHECK_FALSE(selected.pixel_override);
+          ps = Candidate(0x458818340E2283DEull);
+          vs.support_radius_bits = 0x3F000000;
+          selected = m::ResolveModernShaderSelection(mode, settings, vs, ps, samples);
+          CHECK_FALSE(selected.vertex_override);
+          CHECK_FALSE(selected.pixel_override);
+        }
   for (bool enabled : {false, true})
     for (bool vertex_ready : {false, true})
       for (bool pixel_ready : {false, true}) {
@@ -121,12 +126,13 @@ TEST_CASE("Frame policy never changes across prewarm draw or readback flush", "[
   m::ModernShaderFramePolicy frame;
   for (unsigned repeat = 0; repeat < 1000; ++repeat)
     for (bool enabled : {false, true})
-      for (bool grain : {false, true}) {
-        const m::ModernShaderSettings requested{enabled, grain};
+      for (bool grain : {false, true})
+        for (bool xbox360 : {false, true}) {
+        const m::ModernShaderSettings requested{enabled, grain, xbox360};
         frame.Begin(requested);
         CHECK(frame.settings() == requested);
         for (unsigned partial = 0; partial < 3; ++partial) {
-          CHECK_FALSE(frame.Begin({!enabled, !grain}));
+          CHECK_FALSE(frame.Begin({!enabled, !grain, !xbox360}));
           CHECK(frame.settings() == requested);
           auto selected =
               m::ResolveModernShaderSelection(m::ShaderOverrideMode::kPair, frame.settings(), {},
@@ -138,7 +144,7 @@ TEST_CASE("Frame policy never changes across prewarm draw or readback flush", "[
       }
   frame.Begin({true, true});
   frame.Reset();
-  CHECK(frame.Begin({false, false}));
+  CHECK(frame.Begin({false, false, false}));
   CHECK(frame.settings().key() == 0);
 }
 TEST_CASE("Modern and grain settings isolate prewarm receipts and retain exact-key hits",
@@ -149,11 +155,11 @@ TEST_CASE("Modern and grain settings isolate prewarm receipts and retain exact-k
   m::NativePipelineLookupContext<4> context;
   context.lifetime = 1;
   // One inserted key must never satisfy any of the other setting combinations.
-  for (uint32_t state = 0; state < 4; ++state) {
+  for (uint32_t state = 0; state < 8; ++state) {
     Memo isolated;
     context.modern_shader_settings = state;
     isolated.Store(&owner, fixed, context, 100 + state);
-    for (uint32_t next = 0; next < 4; ++next) {
+    for (uint32_t next = 0; next < 8; ++next) {
       auto changed = context;
       changed.modern_shader_settings = next;
       CHECK(isolated.Find(&owner, fixed, changed) == (state == next ? 100 + state : 0));
@@ -162,13 +168,14 @@ TEST_CASE("Modern and grain settings isolate prewarm receipts and retain exact-k
   // The bounded memo now keeps four validated keys. Returning to an earlier
   // setting may reuse its own pipeline, never the most recently inserted one.
   Memo retained;
-  for (uint32_t state = 0; state < 4; ++state) {
+  for (uint32_t state = 0; state < 8; ++state) {
     context.modern_shader_settings = state;
     retained.Store(&owner, fixed, context, 100 + state);
-    for (uint32_t next = 0; next < 4; ++next) {
+    for (uint32_t next = 0; next < 8; ++next) {
       auto changed = context;
       changed.modern_shader_settings = next;
-      CHECK(retained.Find(&owner, fixed, changed) == (next <= state ? 100 + next : 0));
+      CHECK(retained.Find(&owner, fixed, changed) ==
+            (next <= state && state - next < 4 ? 100 + next : 0));
       ++changed.lifetime;
       CHECK(retained.Find(&owner, fixed, changed) == 0);
     }
@@ -180,14 +187,20 @@ TEST_CASE("Real frontend CVar writes control guest grain remapping and modern se
   REQUIRE(rex::cvar::GetFlagInfo("gta4_modern_shaders"));
   CHECK(rex::cvar::GetFlagInfo("gta4_modern_shaders")->lifecycle ==
         rex::cvar::Lifecycle::kHotReload);
+  REQUIRE(rex::cvar::GetFlagInfo("gta4_xbox360_lighting"));
+  CHECK(rex::cvar::GetFlagInfo("gta4_xbox360_lighting")->lifecycle ==
+        rex::cvar::Lifecycle::kHotReload);
   for (bool modern : {false, true})
-    for (bool disabled : {false, true}) {
+    for (bool disabled : {false, true})
+      for (bool xbox360 : {false, true}) {
       REQUIRE(rex::cvar::SetFlagByName("gta4_modern_shaders", modern ? "true" : "false"));
       REQUIRE(
           rex::cvar::SetFlagByName("gta4_disable_tlad_film_grain", disabled ? "true" : "false"));
+      REQUIRE(rex::cvar::SetFlagByName("gta4_xbox360_lighting", xbox360 ? "true" : "false"));
       const auto state = m::ReadModernShaderSettings();
       CHECK(state.enabled == modern);
       CHECK(state.disable_tlad_grain == disabled);
+      CHECK(state.use_xbox360_lighting == xbox360);
       CHECK(gta4::presentation::DisableTladFilmGrain() == disabled);
       for (uint32_t episode : {0u, 1u, 2u})
         for (uint32_t pass = 0; pass < 32; ++pass) {
@@ -205,9 +218,18 @@ TEST_CASE("Real frontend CVar writes control guest grain remapping and modern se
                                                              {}, Candidate(hash), 1);
           CHECK(grain.pixel_override == (modern && !disabled));
         }
+      const auto light_volume = m::ResolveModernShaderSelection(
+          m::ShaderOverrideMode::kPair, state, Candidate(0xDF64C22EC010C136ull),
+          Candidate(0x458818340E2283DEull), 1);
+      CHECK(light_volume.vertex_override == (modern && !xbox360));
+      CHECK(light_volume.pixel_override == light_volume.vertex_override);
+      const auto bloom = m::ResolveModernShaderSelection(
+          m::ShaderOverrideMode::kPair, state, {}, Candidate(0xE74BFC50127AFED3ull), 1);
+      CHECK(bloom.pixel_override == modern);
       const auto serialized = rex::cvar::SerializeToTOML();
-      // The real serializer omits defaults; a new process restores Off by default.
+      // The serializer omits defaults: Modern Off and Xbox 360 lighting On.
       CHECK((serialized.find("gta4_modern_shaders = true") != std::string::npos) == modern);
+      CHECK((serialized.find("gta4_xbox360_lighting = false") != std::string::npos) == !xbox360);
     }
 }
 TEST_CASE("Registry changes can race frame snapshots without raw Boolean access",
@@ -218,6 +240,7 @@ TEST_CASE("Registry changes can race frame snapshots without raw Boolean access"
     for (unsigned i = 0; i < 3000; ++i) {
       rex::cvar::SetFlagByName("gta4_modern_shaders", i % 2 ? "true" : "false");
       rex::cvar::SetFlagByName("gta4_disable_tlad_film_grain", i % 3 ? "true" : "false");
+      rex::cvar::SetFlagByName("gta4_xbox360_lighting", i % 5 ? "true" : "false");
     }
     done = true;
   });
@@ -246,16 +269,20 @@ TEST_CASE("Modern and TLAD settings persist through the actual config serializer
     }
   } cleanup{directory};
   for (bool modern : {false, true})
-    for (bool grain : {false, true}) {
+    for (bool grain : {false, true})
+      for (bool xbox360 : {false, true}) {
       REQUIRE(rex::cvar::SetFlagByName("gta4_modern_shaders", modern ? "true" : "false"));
       REQUIRE(rex::cvar::SetFlagByName("gta4_disable_tlad_film_grain", grain ? "true" : "false"));
+      REQUIRE(rex::cvar::SetFlagByName("gta4_xbox360_lighting", xbox360 ? "true" : "false"));
       REQUIRE(rex::cvar::SaveConfig(directory / "native.toml"));
       rex::cvar::ResetToDefault("gta4_modern_shaders");
       rex::cvar::ResetToDefault("gta4_disable_tlad_film_grain");
+      rex::cvar::ResetToDefault("gta4_xbox360_lighting");
       rex::cvar::LoadConfig(directory / "native.toml");
       const auto loaded = m::ReadModernShaderSettings();
       CHECK(loaded.enabled == modern);
       CHECK(loaded.disable_tlad_grain == grain);
+      CHECK(loaded.use_xbox360_lighting == xbox360);
       gta4::presentation::InitializeOptions();
       CHECK(gta4::presentation::DisableTladFilmGrain() == grain);
     }
