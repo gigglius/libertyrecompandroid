@@ -104,15 +104,15 @@ std::unique_ptr<VulkanProvider> VulkanProvider::Create(const bool with_gpu_emula
       return nullptr;
     }
   } else {
-  if (REXCVAR_GET(vulkan_device) >= 0 &&
+    if (REXCVAR_GET(vulkan_device) >= 0 &&
       uint32_t(REXCVAR_GET(vulkan_device)) < physical_devices.size()) {
-    provider->vulkan_device_ = VulkanDevice::CreateIfSupported(
-        provider->vulkan_instance_.get(), physical_devices[REXCVAR_GET(vulkan_device)],
-        with_gpu_emulation, with_presentation, with_native_shader_support,
-        with_dynamic_rendering, required_device_extensions);
-  }
+      provider->vulkan_device_ = VulkanDevice::CreateIfSupported(
+          provider->vulkan_instance_.get(), physical_devices[REXCVAR_GET(vulkan_device)],
+          with_gpu_emulation, with_presentation, with_native_shader_support,
+          with_dynamic_rendering, required_device_extensions);
+    }
 
-  if (!provider->vulkan_device_) {
+    if (!provider->vulkan_device_) {
     std::vector<VkPhysicalDevice> physical_devices_ordered = physical_devices;
     bool prefer_geometry_shader = REXCVAR_GET(vulkan_prefer_geometry_shader);
     bool prefer_fragment_stores = REXCVAR_GET(vulkan_prefer_fragment_stores_and_atomics);
