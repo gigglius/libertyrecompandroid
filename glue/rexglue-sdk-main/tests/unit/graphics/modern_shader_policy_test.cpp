@@ -228,7 +228,7 @@ TEST_CASE("Real frontend CVar writes control guest grain remapping and modern se
       const auto serialized = rex::cvar::SerializeToTOML();
       // The serializer omits defaults: Modern Off and Xbox 360 lighting On.
       CHECK((serialized.find("gta4_modern_shaders = true") != std::string::npos) == modern);
-      CHECK((serialized.find("gta4_xbox360_lighting = true") != std::string::npos) == !xbox360);
+      CHECK((serialized.find("gta4_xbox360_lighting = false") != std::string::npos) == !xbox360);
     }
 }
 TEST_CASE("Registry changes can race frame snapshots without raw Boolean access",
