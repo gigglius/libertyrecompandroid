@@ -10,7 +10,10 @@
  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
  */
 
+#include <functional>
 #include <memory>
+#include <string>
+#include <vector>
 
 #include <rex/ui/graphics_provider.h>
 #include <rex/ui/vulkan/device.h>
@@ -25,7 +28,10 @@ class VulkanProvider : public GraphicsProvider {
  public:
   static std::unique_ptr<VulkanProvider> Create(bool with_gpu_emulation, bool with_presentation,
                                                 bool with_native_shader_support = false,
-                                                bool with_dynamic_rendering = false);
+                                                bool with_dynamic_rendering = false,
+                                                const std::vector<std::string>& required_instance_extensions = {},
+                                                const std::vector<std::string>& required_device_extensions = {},
+                                                std::function<VkPhysicalDevice(VkInstance)> xr_physical_device_selector = {});
 
   VulkanInstance* vulkan_instance() const { return vulkan_instance_.get(); }
 

@@ -80,7 +80,8 @@ struct VulkanFeatures {
 std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
     const VulkanInstance* const vulkan_instance, const VkPhysicalDevice physical_device,
     const bool with_gpu_emulation, const bool with_swapchain,
-    const bool with_native_shader_support, const bool with_dynamic_rendering) {
+    const bool with_native_shader_support, const bool with_dynamic_rendering,
+    const std::vector<std::string>& required_extensions) {
   assert_not_null(vulkan_instance);
   assert_not_null(physical_device);
 
@@ -339,6 +340,17 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
     }
   }
 
+  // OpenXR supplies additional device extensions through
+  // xrGetVulkanDeviceExtensionsKHR. Every requested extension is mandatory.
+  std::map<std::string, bool> required_extension_states;
+  for (const std::string& extension : required_extensions) {
+    if (extension.empty()) {
+      continue;
+    }
+    auto state = required_extension_states.emplace(extension, false).first;
+    requested_extensions.try_emplace(extension, &state->second);
+  }
+
   std::vector<const char*> enabled_extensions;
   {
     uint32_t supported_extension_count = 0;
@@ -379,6 +391,15 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
           *requested_extension_it->second = true;
         }
       }
+    }
+  }
+
+  for (const auto& required_extension : required_extension_states) {
+    const auto requested = requested_extensions.find(required_extension.first);
+    if (requested == requested_extensions.end() || !*requested->second) {
+      REXLOG_ERROR("Required Vulkan device extension '{}' is unavailable on '{}'",
+                   required_extension.first, properties.deviceName);
+      return nullptr;
     }
   }
 

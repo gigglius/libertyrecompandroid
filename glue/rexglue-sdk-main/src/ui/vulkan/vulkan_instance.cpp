@@ -41,8 +41,9 @@ namespace rex {
 namespace ui {
 namespace vulkan {
 
-std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
-                                                       const bool try_enable_validation) {
+std::unique_ptr<VulkanInstance> VulkanInstance::Create(
+    const bool with_surface, const bool try_enable_validation,
+    const std::vector<std::string>& required_extensions) {
   std::unique_ptr<VulkanInstance> vulkan_instance(new VulkanInstance());
 
   // Load the RenderDoc API if connected.
@@ -194,6 +195,18 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
     }
   }
 
+  // OpenXR supplies additional Vulkan instance extensions through
+  // xrGetVulkanInstanceExtensionsKHR. Treat these as required, not optional:
+  // silently omitting one would create an instance the runtime cannot use.
+  std::map<std::string, bool> required_extension_states;
+  for (const std::string& extension : required_extensions) {
+    if (extension.empty()) {
+      continue;
+    }
+    auto state = required_extension_states.emplace(extension, false).first;
+    requested_extensions.try_emplace(extension, &state->second);
+  }
+
   std::vector<const char*> enabled_extensions;
 
   std::vector<VkExtensionProperties> supported_implementation_extensions;
@@ -235,6 +248,15 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
     if (!*requested_extension_it->second) {
       enabled_extensions.emplace_back(requested_extension_it->first.c_str());
       *requested_extension_it->second = true;
+    }
+  }
+
+  for (const auto& required_extension : required_extension_states) {
+    const auto requested = requested_extensions.find(required_extension.first);
+    if (requested == requested_extensions.end() || !*requested->second) {
+      REXLOG_ERROR("Required Vulkan instance extension '{}' is unavailable",
+                   required_extension.first);
+      return nullptr;
     }
   }
 
