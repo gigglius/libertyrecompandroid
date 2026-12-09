@@ -36,6 +36,7 @@
 #include <bit>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <filesystem>
@@ -38086,6 +38087,50 @@ bool Gta4NativeGraphicsSystem::ClearGuestOutput(
                 REXLOG_INFO("gta4-frame-pixel: point=native-selected run={} frame={} source={} present={} image={} version={} native-submission={} fixture={}",
                             selected.run, selected.frame, selected.source_sequence, present.diagnostic_present_id,
                             selected.guest_image, selected.guest_version, submission, selected.fixture);
+              }
+            }
+          }
+        }
+        // Explicit one-frame selection: all four selector values are required.
+        // Image identity and version come from this exact native submission.
+        if (presenter_written) {
+          const char* run_text = std::getenv("REX_FRAME_PIXEL_PROBE_RUN");
+          const char* sequence_text = std::getenv("REX_FRAME_PIXEL_PROBE_SEQUENCE");
+          const char* frame_text = std::getenv("REX_FRAME_PIXEL_PROBE_FRAME");
+          const char* region_text = std::getenv("REX_FRAME_PIXEL_PROBE_REGION");
+          if (run_text && sequence_text && frame_text && region_text) {
+            char* run_end = nullptr;
+            char* sequence_end = nullptr;
+            char* frame_end = nullptr;
+            const uint64_t run = std::strtoull(run_text, &run_end, 10);
+            const uint64_t sequence = std::strtoull(sequence_text, &sequence_end, 10);
+            const unsigned long frame = std::strtoul(frame_text, &frame_end, 10);
+            float left = 0.0f, top = 0.0f, right = 0.0f, bottom = 0.0f;
+            const bool region_ok =
+                std::sscanf(region_text, "%f,%f,%f,%f", &left, &top, &right, &bottom) == 4;
+            if (run_end != run_text && *run_end == 0 &&
+                sequence_end != sequence_text && *sequence_end == 0 &&
+                frame_end != frame_text && *frame_end == 0 &&
+                run && sequence && frame == submitted_frame && region_ok) {
+              ui::FramePixelProbe selected{};
+              selected.run = run;
+              selected.source_sequence = sequence;
+              selected.native_submission = submission;
+              selected.guest_image = NativeVulkanHandleIdentity(vulkan_context.image());
+              selected.guest_version = vulkan_context.image_version();
+              selected.frame = submitted_frame;
+              selected.width = width;
+              selected.height = height;
+              selected.normalized_region = {left, top, right, bottom};
+              if (selected.valid()) {
+                context.SetFramePixelProbe(selected);
+                REXLOG_INFO("gta4-frame-pixel: point=explicit-selected run={} frame={} source={} image={} version={} submission={} region={},{},{},{}",
+                            selected.run, selected.frame, selected.source_sequence,
+                            selected.guest_image, selected.guest_version, submission,
+                            left, top, right, bottom);
+              } else {
+                REXLOG_WARN("gta4-frame-pixel: point=explicit-rejected frame={} requested-frame={} region={},{},{},{}",
+                            submitted_frame, frame, left, top, right, bottom);
               }
             }
           }
