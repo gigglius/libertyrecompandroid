@@ -174,7 +174,8 @@ TEST_CASE("Modern and grain settings isolate prewarm receipts and retain exact-k
     for (uint32_t next = 0; next < 8; ++next) {
       auto changed = context;
       changed.modern_shader_settings = next;
-      CHECK(retained.Find(&owner, fixed, changed) == (next <= state ? 100 + next : 0));
+      CHECK(retained.Find(&owner, fixed, changed) ==
+            (next <= state && state - next < 4 ? 100 + next : 0));
       ++changed.lifetime;
       CHECK(retained.Find(&owner, fixed, changed) == 0);
     }
