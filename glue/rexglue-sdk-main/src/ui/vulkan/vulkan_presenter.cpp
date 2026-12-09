@@ -3169,12 +3169,25 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
           static_cast<unsigned long long>(blue_sum));
       std::fflush(stderr);
       // Keep disk usage bounded even during a long diagnostic run.
-      std::string capture_path = "/tmp/liberty_guest_output_latest.rgba";
-      std::ofstream capture_file(capture_path, std::ios::binary);
-      capture_file.write(reinterpret_cast<const char*>(captured_image.data.data()),
-                         std::streamsize(captured_image.data.size()));
-      REXLOG_INFO("[GuestOutputPixels] paint={} raw={}", vulkan_paint_flow_count,
-                  capture_file ? capture_path : "write_failed");
+      const char* configured_capture_path = std::getenv("REX_GUEST_OUTPUT_PROBE_PATH");
+      const char* data_home = std::getenv("XDG_DATA_HOME");
+      const std::filesystem::path capture_path =
+          configured_capture_path && *configured_capture_path
+              ? std::filesystem::path(configured_capture_path)
+              : std::filesystem::path(data_home && *data_home ? data_home : ".") /
+                    "diagnostics" / "guest_output_latest.rgba";
+      std::error_code capture_error;
+      std::filesystem::create_directories(capture_path.parent_path(), capture_error);
+      std::ofstream capture_file(capture_path, std::ios::binary | std::ios::trunc);
+      if (!capture_error && capture_file) {
+        capture_file.write(reinterpret_cast<const char*>(captured_image.data.data()),
+                           std::streamsize(captured_image.data.size()));
+      }
+      capture_file.close();
+      REXLOG_INFO("[GuestOutputPixels] paint={} raw={} size={}x{} bytes={} result={}",
+                  vulkan_paint_flow_count, capture_path.string(), captured_image.width,
+                  captured_image.height, captured_image.data.size(),
+                  !capture_error && bool(capture_file) ? "written" : "write_failed");
     } else {
       REXLOG_INFO("[GuestOutputPixels] paint={} capture=failed", vulkan_paint_flow_count);
     }
