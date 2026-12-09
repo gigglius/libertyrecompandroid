@@ -48,14 +48,17 @@ namespace vulkan {
 std::unique_ptr<VulkanProvider> VulkanProvider::Create(const bool with_gpu_emulation,
                                                        const bool with_presentation,
                                                        const bool with_native_shader_support,
-                                                       const bool with_dynamic_rendering) {
+                                                       const bool with_dynamic_rendering,
+                                                       const std::vector<std::string>& required_instance_extensions,
+                                                       const std::vector<std::string>& required_device_extensions,
+                                                       std::function<VkPhysicalDevice(VkInstance)> xr_physical_device_selector) {
   std::unique_ptr<VulkanProvider> provider(new VulkanProvider());
 
   const bool enable_validation =
       rex::diagnostics::IsEnabled(rex::diagnostics::Category::kVulkan) &&
       REXCVAR_GET(vulkan_validation_enabled);
   provider->vulkan_instance_ =
-      VulkanInstance::Create(with_presentation, enable_validation);
+      VulkanInstance::Create(with_presentation, enable_validation, required_instance_extensions);
   if (!provider->vulkan_instance_) {
     return nullptr;
   }
@@ -81,12 +84,32 @@ std::unique_ptr<VulkanProvider> VulkanProvider::Create(const bool with_gpu_emula
     REXLOG_WARN("* {}: {}", physical_device_index, physical_device_properties.deviceName);
   }
 
+  if (xr_physical_device_selector) {
+    // XR_KHR_vulkan_enable requires the exact physical device returned by
+    // xrGetVulkanGraphicsDeviceKHR for this XrSystem and VkInstance.
+    const VkPhysicalDevice xr_physical_device =
+        xr_physical_device_selector(provider->vulkan_instance_->instance());
+    if (!xr_physical_device ||
+        std::find(physical_devices.begin(), physical_devices.end(), xr_physical_device) ==
+            physical_devices.end()) {
+      REXLOG_ERROR("OpenXR selected a Vulkan physical device that is not part of the created instance");
+      return nullptr;
+    }
+    provider->vulkan_device_ = VulkanDevice::CreateIfSupported(
+        provider->vulkan_instance_.get(), xr_physical_device, with_gpu_emulation,
+        with_presentation, with_native_shader_support, with_dynamic_rendering,
+        required_device_extensions);
+    if (!provider->vulkan_device_) {
+      REXLOG_ERROR("Failed to create the OpenXR-compatible Vulkan logical device");
+      return nullptr;
+    }
+  } else {
   if (REXCVAR_GET(vulkan_device) >= 0 &&
       uint32_t(REXCVAR_GET(vulkan_device)) < physical_devices.size()) {
     provider->vulkan_device_ = VulkanDevice::CreateIfSupported(
         provider->vulkan_instance_.get(), physical_devices[REXCVAR_GET(vulkan_device)],
         with_gpu_emulation, with_presentation, with_native_shader_support,
-        with_dynamic_rendering);
+        with_dynamic_rendering, required_device_extensions);
   }
 
   if (!provider->vulkan_device_) {
@@ -140,7 +163,7 @@ std::unique_ptr<VulkanProvider> VulkanProvider::Create(const bool with_gpu_emula
     for (const VkPhysicalDevice physical_device : physical_devices_ordered) {
       provider->vulkan_device_ = VulkanDevice::CreateIfSupported(
           provider->vulkan_instance_.get(), physical_device, with_gpu_emulation, with_presentation,
-          with_native_shader_support, with_dynamic_rendering);
+          with_native_shader_support, with_dynamic_rendering, required_device_extensions);
       if (provider->vulkan_device_) {
         break;
       }
@@ -154,6 +177,7 @@ std::unique_ptr<VulkanProvider> VulkanProvider::Create(const bool with_gpu_emula
     }
   }
 
+  }
   if (with_presentation) {
     provider->ui_samplers_ = UISamplers::Create(provider->vulkan_device_.get());
     if (!provider->ui_samplers_) {
