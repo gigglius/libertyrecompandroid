@@ -3,7 +3,7 @@ name: Android ARM64 APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: ["**"]
     paths:
       - "os/android/**"
       - "glue/**"
