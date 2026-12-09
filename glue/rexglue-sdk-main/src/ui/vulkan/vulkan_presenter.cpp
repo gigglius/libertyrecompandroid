@@ -3112,7 +3112,8 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
   const uint64_t guest_output_probe_interval =
       std::max(uint32_t{128}, REXCVAR_GET(vulkan_presenter_probe_guest_output_interval));
   const bool guest_output_pixel_milestone =
-      vulkan_paint_flow_count == 128 || vulkan_paint_flow_count == 1024 ||
+      frame_probe.valid() || vulkan_paint_flow_count == 128 ||
+      vulkan_paint_flow_count == 1024 ||
       (vulkan_paint_flow_count >= guest_output_probe_interval &&
        !(vulkan_paint_flow_count % guest_output_probe_interval));
   // This forces a GPU readback and copies a full-resolution frame. Keep it
@@ -3171,11 +3172,16 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
       // Keep disk usage bounded even during a long diagnostic run.
       const char* configured_capture_path = std::getenv("REX_GUEST_OUTPUT_PROBE_PATH");
       const char* data_home = std::getenv("XDG_DATA_HOME");
-      const std::filesystem::path capture_path =
+      std::filesystem::path capture_path =
           configured_capture_path && *configured_capture_path
               ? std::filesystem::path(configured_capture_path)
               : std::filesystem::path(data_home && *data_home ? data_home : ".") /
                     "diagnostics" / "guest_output_latest.rgba";
+      if (frame_probe.valid()) {
+        capture_path = capture_path.parent_path() /
+            fmt::format("guest-r{}-f{}-s{}.rgba", frame_probe.run,
+                        frame_probe.frame, frame_probe.source_sequence);
+      }
       std::error_code capture_error;
       std::filesystem::create_directories(capture_path.parent_path(), capture_error);
       std::ofstream capture_file(capture_path, std::ios::binary | std::ios::trunc);
@@ -3184,10 +3190,26 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
                            std::streamsize(captured_image.data.size()));
       }
       capture_file.close();
-      REXLOG_INFO("[GuestOutputPixels] paint={} raw={} size={}x{} bytes={} result={}",
+      bool capture_written = !capture_error && bool(capture_file);
+      if (capture_written && frame_probe.valid()) {
+        std::ofstream metadata(capture_path.string() + ".json", std::ios::trunc);
+        metadata << fmt::format(
+            "{{\"schema\":1,\"run\":{},\"frame\":{},\"source_sequence\":{},"
+            "\"guest_image\":{},\"guest_version\":{},\"width\":{},\"height\":{},"
+            "\"stride\":{},\"bytes\":{},\"checksum_fnv1a64\":\"{:016X}\"}}\n",
+            frame_probe.run, frame_probe.frame, frame_probe.source_sequence,
+            frame_probe.guest_image, frame_probe.guest_version,
+            captured_image.width, captured_image.height, captured_image.stride,
+            captured_image.data.size(),
+            FramePixelProbeChecksum(std::span<const uint8_t>(
+                captured_image.data.data(), captured_image.data.size())));
+        metadata.close();
+        capture_written = bool(metadata);
+      }
+      REXLOG_INFO("[GuestOutputPixels] paint={} raw={} size={}x{} bytes={} paired={} result={}",
                   vulkan_paint_flow_count, capture_path.string(), captured_image.width,
-                  captured_image.height, captured_image.data.size(),
-                  !capture_error && bool(capture_file) ? "written" : "write_failed");
+                  captured_image.height, captured_image.data.size(), frame_probe.valid(),
+                  capture_written ? "written" : "write_failed");
     } else {
       REXLOG_INFO("[GuestOutputPixels] paint={} capture=failed", vulkan_paint_flow_count);
     }
