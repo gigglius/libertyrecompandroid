@@ -38101,17 +38101,23 @@ bool Gta4NativeGraphicsSystem::ClearGuestOutput(
           if (run_text && sequence_text && frame_text && region_text) {
             char* run_end = nullptr;
             char* sequence_end = nullptr;
-            char* frame_end = nullptr;
             const uint64_t run = std::strtoull(run_text, &run_end, 10);
             const uint64_t sequence = std::strtoull(sequence_text, &sequence_end, 10);
-            const unsigned long frame = std::strtoul(frame_text, &frame_end, 10);
+            const bool next_frame = std::string_view(frame_text) == "next";
+            char* frame_end = nullptr;
+            const unsigned long frame = next_frame ? 0 : std::strtoul(frame_text, &frame_end, 10);
             float left = 0.0f, top = 0.0f, right = 0.0f, bottom = 0.0f;
             const bool region_ok =
                 std::sscanf(region_text, "%f,%f,%f,%f", &left, &top, &right, &bottom) == 4;
+            const bool frame_selector_ok = next_frame ||
+                (frame_end != frame_text && *frame_end == 0 && frame == submitted_frame);
+            static std::atomic<bool> explicit_probe_consumed{false};
+            bool expected = false;
             if (run_end != run_text && *run_end == 0 &&
                 sequence_end != sequence_text && *sequence_end == 0 &&
-                frame_end != frame_text && *frame_end == 0 &&
-                run && sequence && frame == submitted_frame && region_ok) {
+                run && sequence && frame_selector_ok && region_ok &&
+                explicit_probe_consumed.compare_exchange_strong(expected, true,
+                    std::memory_order_relaxed)) {
               ui::FramePixelProbe selected{};
               selected.run = run;
               selected.source_sequence = sequence;
@@ -38129,8 +38135,8 @@ bool Gta4NativeGraphicsSystem::ClearGuestOutput(
                             selected.guest_image, selected.guest_version, submission,
                             left, top, right, bottom);
               } else {
-                REXLOG_WARN("gta4-frame-pixel: point=explicit-rejected frame={} requested-frame={} region={},{},{},{}",
-                            submitted_frame, frame, left, top, right, bottom);
+                REXLOG_WARN("gta4-frame-pixel: point=explicit-rejected frame={} region={},{},{},{}",
+                            submitted_frame, left, top, right, bottom);
               }
             }
           }
