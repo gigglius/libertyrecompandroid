@@ -33,17 +33,16 @@ the runtime and a selector that wraps `xrGetVulkanGraphicsDeviceKHR`:
 ```cpp
 auto provider = rex::ui::vulkan::VulkanProvider::Create(
     /*with_gpu_emulation=*/false,
-    /*with_presentation=*/false,
+    /*with_presentation=*/true,  // Keep Android VulkanPresenter available as fallback.
     /*with_native_shader_support=*/true,
     /*with_dynamic_rendering=*/true,
     openxr_instance_extensions,
     openxr_device_extensions,
     [&](VkInstance vk_instance) {
       VkPhysicalDevice physical_device = VK_NULL_HANDLE;
-      // Call xrGetVulkanGraphicsDeviceKHR(XrInstance, XrSystemId,
-      //                                    VkInstance, &physical_device).
-      // Return VK_NULL_HANDLE if the runtime rejects this instance.
-      return physical_device;
+      const XrResult result = xrGetVulkanGraphicsDeviceKHR(
+          xr_instance, xr_system_id, vk_instance, &physical_device);
+      return XR_SUCCEEDED(result) ? physical_device : VK_NULL_HANDLE;
     });
 ```
 
