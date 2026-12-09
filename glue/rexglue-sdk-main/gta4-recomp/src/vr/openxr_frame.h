@@ -45,11 +45,14 @@ inline bool IsUsableStereoFrame(const StereoFrame& frame) noexcept
             !std::isfinite(q.x) || !std::isfinite(q.y) ||
             !std::isfinite(q.z) || !std::isfinite(q.w))
             return false;
+
+        bool hasProjectionData = false;
         for (float value : eye.projection) {
             if (!std::isfinite(value))
                 return false;
+            hasProjectionData = hasProjectionData || value != 0.0f;
         }
-        return true;
+        return hasProjectionData;
     };
 
     return frame.predictedDisplayTimeNs > 0 &&
