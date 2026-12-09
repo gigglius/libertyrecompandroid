@@ -1,0 +1,99 @@
+name: Android ARM64 APK
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "os/android/**"
+      - "glue/**"
+      - "tools/**"
+      - "toolchains/**"
+      - ".github/workflows/android-arm64.yml"
+  push:
+    branches: ["**"]
+    paths:
+      - "os/android/**"
+      - "glue/**"
+      - "tools/**"
+      - "toolchains/**"
+      - ".github/workflows/android-arm64.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 360
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up CMake and Ninja
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip cmake==3.31.6 ninja
+          cmake --version
+          ninja --version
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install pinned Android SDK packages
+        shell: bash
+        run: |
+          sdkmanager "platform-tools" "platforms;android-35" "ndk;29.0.14206865"
+          echo "ANDROID_HOME=$(cygpath -u "$ANDROID_HOME")" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK=$(cygpath -u "$ANDROID_HOME")/ndk/29.0.14206865" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$(cygpath -u "$JAVA_HOME")" >> "$GITHUB_ENV"
+          echo "NDK_VER=29.0.14206865" >> "$GITHUB_ENV"
+
+      - name: Materialize pinned dependencies
+        shell: bash
+        run: python tools/setup_repo.py
+
+      - name: Build Android Vulkan driver proxy
+        shell: bash
+        run: bash os/android/scripts/build_driver_proxy.sh
+
+      - name: Build native arm64-v8a libraries
+        shell: bash
+        env:
+          STRIP: "1"
+        run: bash os/android/scripts/build_native.sh
+
+      - name: Package debug APK
+        shell: bash
+        run: |
+          rm -f os/android/app/build/outputs/apk/debug/app-debug.apk
+          bash os/android/scripts/build_apk.sh debug
+
+      - name: Verify APK and native ABI
+        shell: bash
+        run: |
+          APK="os/android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          unzip -l "$APK" | grep -E "lib/arm64-v8a/lib(main|SDL3|liberty_install).*\.so"
+          sha256sum "$APK"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: liberty-recomp-android-arm64-debug
+          path: os/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
