@@ -54,8 +54,21 @@ graphics-device compatibility requirement.
 ## Stereo renderer boundary
 
 This provider change solves Vulkan instance/device compatibility only. The
-next renderer change must use the same `VkDevice` and graphics queue to render
-the GTA IV scene into the two OpenXR swapchain image views. It must:
+current native renderer still has a single-output frame contract:
+`Gta4NativeGraphicsSystem::RecordNativeFrame` receives one
+`VkImage presenter_image` and one `VkImageView presenter_view`, and
+`ClearGuestOutput` calls it once for each submitted frame using the current
+presenter image. There is currently no per-eye view/projection parameter or
+runtime-owned eye target in that call path.
+
+Therefore, simply invoking the current recorder twice would duplicate the
+same camera and would not produce correct stereoscopy. The renderer work must
+first add an explicit per-eye scene-pass input and identify the GTA IV camera
+view/projection data in the guest render state; eye transforms must be applied
+at a verified matrix boundary, not guessed from arbitrary vertex constants.
+
+The next renderer change must use the same `VkDevice` and graphics queue to
+render the GTA IV scene into the two OpenXR swapchain image views. It must:
 
 - locate left and right views at the frame's predicted display time;
 - preserve each eye's runtime-provided pose and asymmetric FOV projection;
