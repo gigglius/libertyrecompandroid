@@ -7,6 +7,15 @@
 REXCVAR_DEFINE_BOOL(gta4_modern_shaders, false, "GTA IV/Graphics/Post-Processing",
                     "Use modern visual shader replacements; applies on the next complete frame")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
+REXCVAR_DEFINE_BOOL(gta4_lighting_fog, false, "GTA IV/Graphics/Lighting",
+                    "Enable the Fusion radial-height fog shader independently of other modern effects")
+    .lifecycle(rex::cvar::Lifecycle::kHotReload);
+REXCVAR_DEFINE_BOOL(gta4_lighting_sky, false, "GTA IV/Graphics/Lighting",
+                    "Enable the Fusion sky and cloud shader replacements independently")
+    .lifecycle(rex::cvar::Lifecycle::kHotReload);
+REXCVAR_DEFINE_BOOL(gta4_lighting_light_volumes, false, "GTA IV/Graphics/Lighting",
+                    "Enable paired Fusion deferred light-volume shaders independently")
+    .lifecycle(rex::cvar::Lifecycle::kHotReload);
 REXCVAR_DEFINE_BOOL(gta4_trace_modern_shaders, false, "GTA IV/Diagnostics",
                     "Log Modern shader execution, DoF passes, inputs, skips and periodic counts");
 REXCVAR_DEFINE_BOOL(gta4_trace_modern_shader_gpu, false, "GTA IV/Diagnostics",
@@ -15,7 +24,10 @@ REXCVAR_DEFINE_BOOL(gta4_trace_modern_shader_gpu, false, "GTA IV/Diagnostics",
 namespace rex::graphics::gta4_native {
 ModernShaderSettings ReadModernShaderSettings() {
   return {rex::cvar::Query<bool>("gta4_modern_shaders"),
-          rex::cvar::Query<bool>("gta4_disable_tlad_film_grain")};
+          rex::cvar::Query<bool>("gta4_disable_tlad_film_grain"),
+          rex::cvar::Query<bool>("gta4_lighting_fog"),
+          rex::cvar::Query<bool>("gta4_lighting_sky"),
+          rex::cvar::Query<bool>("gta4_lighting_light_volumes")};
 }
 bool ModernShaderTraceEnabled() {
   return rex::cvar::Query<bool>("gta4_trace_modern_shaders") || ModernShaderGpuProbeEnabled() ||
