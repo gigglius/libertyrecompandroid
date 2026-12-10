@@ -27,6 +27,7 @@ set(GTA4_APP_SOURCES
     src/gta4_sony_event_hooks.cpp
     src/gta4_loading_parallax_fix.cpp
     src/gta4_motion_bridge.cpp
+    src/gta4_vr_port_bridge.cpp
     src/gta4_motion_hooks.cpp
     src/gta4_motion_vehicle_hooks.cpp
     src/gta4_audio_lifetime_trace.cpp
