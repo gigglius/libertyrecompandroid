@@ -42,6 +42,9 @@ struct ResetOptions {
     rex::cvar::SetFlagByName("gta4_modern_shaders", "false");
     rex::cvar::SetFlagByName("gta4_disable_tlad_film_grain", "false");
     rex::cvar::SetFlagByName("gta4_trace_modern_shaders", "false");
+    rex::cvar::SetFlagByName("gta4_lighting_fog", "false");
+    rex::cvar::SetFlagByName("gta4_lighting_sky", "false");
+    rex::cvar::SetFlagByName("gta4_lighting_light_volumes", "false");
   }
 };
 struct Fixed {
@@ -285,4 +288,54 @@ TEST_CASE("Split DoF adapters obey modern and effective override selection", "[m
     REQUIRE_FALSE(m::ResolveModernShaderSelection(m::ShaderOverrideMode::kStock, {true,false}, {}, Candidate(hash), 1).pixel_override);
   }
   REQUIRE_FALSE(m::SupportsSplitPostFx(0));
+}
+
+TEST_CASE("Fog sky and light volumes can be enabled independently of the modern postfx master",
+          "[modern-shaders][lighting]") {
+  ResetOptions reset;
+  for (const char* name : {"gta4_lighting_fog", "gta4_lighting_sky",
+                           "gta4_lighting_light_volumes"}) {
+    REQUIRE(rex::cvar::GetFlagInfo(name));
+    REQUIRE(rex::cvar::SetFlagByName(name, "false"));
+  }
+  REQUIRE(rex::cvar::SetFlagByName("gta4_modern_shaders", "false"));
+  auto state = m::ReadModernShaderSettings();
+  CHECK_FALSE(state.enabled);
+  CHECK_FALSE(state.any_lighting());
+  CHECK_FALSE(m::AllowModernShader(0xEFAACEED3DBD802Dull, state));
+  CHECK_FALSE(m::AllowModernShader(0x439458C53B3FF810ull, state));
+  CHECK_FALSE(m::AllowModernShader(0xDF64C22EC010C136ull, state));
+
+  REQUIRE(rex::cvar::SetFlagByName("gta4_lighting_fog", "true"));
+  state = m::ReadModernShaderSettings();
+  CHECK(state.fog);
+  CHECK_FALSE(state.sky);
+  CHECK_FALSE(state.light_volume);
+  CHECK(m::AllowModernShader(0xEFAACEED3DBD802Dull, state));
+  CHECK(m::AllowModernShader(0x1A6669BBAFDC43E7ull, state));
+  CHECK_FALSE(m::AllowModernShader(0x439458C53B3FF810ull, state));
+  CHECK_FALSE(m::AllowModernShader(0xDF64C22EC010C136ull, state));
+
+  REQUIRE(rex::cvar::SetFlagByName("gta4_lighting_sky", "true"));
+  state = m::ReadModernShaderSettings();
+  CHECK(m::AllowModernShader(0x439458C53B3FF810ull, state));
+  CHECK_FALSE(m::AllowModernShader(0xDF64C22EC010C136ull, state));
+
+  REQUIRE(rex::cvar::SetFlagByName("gta4_lighting_light_volumes", "true"));
+  state = m::ReadModernShaderSettings();
+  CHECK(state.any_lighting());
+  auto light = m::ResolveModernShaderSelection(
+      m::ShaderOverrideMode::kPair, state, Candidate(0xDF64C22EC010C136ull),
+      Candidate(0x458818340E2283DEull), 1);
+  CHECK(light.vertex_override);
+  CHECK(light.pixel_override);
+  auto unmatched = m::ResolveModernShaderSelection(
+      m::ShaderOverrideMode::kPair, state, Candidate(0xDF64C22EC010C136ull), {}, 1);
+  CHECK_FALSE(unmatched.vertex_override);
+  CHECK_FALSE(unmatched.pixel_override);
+
+  REQUIRE(rex::cvar::SetFlagByName("gta4_modern_shaders", "true"));
+  state = m::ReadModernShaderSettings();
+  CHECK(m::AllowModernShader(0xE74BFC50127AFED3ull, state));
+  CHECK(m::AllowModernShader(0xC3256D6D7C2E426Dull, state));
 }

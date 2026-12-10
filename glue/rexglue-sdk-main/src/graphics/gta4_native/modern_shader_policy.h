@@ -132,7 +132,14 @@ constexpr bool IsModernShader(ModernShaderFamily family) {
 struct ModernShaderSettings {
   bool enabled = false;
   bool disable_tlad_grain = false;
-  constexpr uint32_t key() const { return uint32_t(enabled) | (uint32_t(disable_tlad_grain) << 1); }
+  bool fog = false;
+  bool sky = false;
+  bool light_volume = false;
+  constexpr bool any_lighting() const { return fog || sky || light_volume; }
+  constexpr uint32_t key() const {
+    return uint32_t(enabled) | (uint32_t(disable_tlad_grain) << 1) |
+           (uint32_t(fog) << 2) | (uint32_t(sky) << 3) | (uint32_t(light_volume) << 4);
+  }
   constexpr bool operator==(const ModernShaderSettings&) const = default;
 };
 constexpr bool AllowModernShader(uint64_t hash, ModernShaderSettings settings) {
@@ -148,6 +155,12 @@ constexpr bool AllowModernShader(uint64_t hash, ModernShaderSettings settings) {
   // also selects the grain-free pass and its matching sampler layout.
   if (family == ModernShaderFamily::kTladGrain && settings.disable_tlad_grain)
     return false;
+  if (family == ModernShaderFamily::kFog)
+    return settings.enabled || settings.fog;
+  if (family == ModernShaderFamily::kSky)
+    return settings.enabled || settings.sky;
+  if (family == ModernShaderFamily::kLightVolume)
+    return settings.enabled || settings.light_volume;
   return settings.enabled;
 }
 

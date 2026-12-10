@@ -23265,8 +23265,9 @@ bool Gta4NativeGraphicsSystem::BindCommonDrawState(
     shared_key.cloud_mask_width = fusion_cloud_extent_.width;
     shared_key.cloud_mask_height = fusion_cloud_extent_.height;
   }
-  shared_key.tone_lut_address = fusion_tone_lut_.device_address;
-  shared_key.modern_effects_enabled = modern_shader_frame_.settings().enabled;
+  const auto lighting_settings = modern_shader_frame_.settings();
+  shared_key.tone_lut_address = lighting_settings.enabled ? fusion_tone_lut_.device_address : 0;
+  shared_key.modern_effects_enabled = lighting_settings.enabled || lighting_settings.any_lighting();
   shared_key.viewport_bits = fixed.viewport_bits;
   shared_key.water_reflection = target.is_reflection && target.reflection.family == ReflectionFamily::kWater;
   shared_key.environmental_data_hash = command.environmental_data_hash;
@@ -33046,7 +33047,8 @@ bool Gta4NativeGraphicsSystem::RecordNativeFrame(
     if (is_draw) ClassifyTemporalDraw(command, target);
     const NativeShader* dof_pixel = command.pipeline_state ? command.pipeline_state->pixel_shader_resource : nullptr;
     if (is_draw && dof_pixel && IsFusionSkyShader(dof_pixel->hash) &&
-        modern_shader_frame_.settings().enabled && !target.is_reflection &&
+        (modern_shader_frame_.settings().enabled || modern_shader_frame_.settings().sky) &&
+        !target.is_reflection &&
         ResolvePipelineShaderOverrides(command.pipeline_state->vertex_shader_resource, dof_pixel,
                                        target.samples).pixel_override) {
       fusion_cloud_ready_ = false;
@@ -33088,7 +33090,8 @@ bool Gta4NativeGraphicsSystem::RecordNativeFrame(
     command.split_postfx_applied = split_dof_draw && postfx_filtered_scene_ &&
         postfx_filtered_scene_ == command.textures[2];
     const bool sun_shafts_draw = is_draw && dof_pixel && SupportsSplitPostFx(dof_pixel->hash) &&
-        modern_shader_frame_.settings().enabled && fusion_cloud_ready_;
+        (modern_shader_frame_.settings().enabled || modern_shader_frame_.settings().sky) &&
+        fusion_cloud_ready_;
     const bool trace_composite = modern_diagnostics_.enabled() && is_draw && dof_pixel && SupportsSplitPostFx(dof_pixel->hash);
     if (trace_composite && (!split_dof_draw || !postfx_scheduler.scene_capture_pending())) {
       modern_diagnostics_.SkipPostFx(dof_pixel->hash, uint32_t(command.render_phase),

@@ -7,6 +7,15 @@
 REXCVAR_DEFINE_BOOL(gta4_modern_shaders, false, "GTA IV/Graphics/Post-Processing",
                     "Use modern visual shader replacements; applies on the next complete frame")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
+REXCVAR_DEFINE_BOOL(gta4_lighting_fog, false, "GTA IV/Graphics/Lighting",
+                    "Enable the Fusion radial-height fog shader independently of other modern effects")
+    .lifecycle(rex::cvar::Lifecycle::kHotReload);
+REXCVAR_DEFINE_BOOL(gta4_lighting_sky, false, "GTA IV/Graphics/Lighting",
+                    "Enable the Fusion sky and cloud shader replacements independently")
+    .lifecycle(rex::cvar::Lifecycle::kHotReload);
+REXCVAR_DEFINE_BOOL(gta4_lighting_light_volumes, false, "GTA IV/Graphics/Lighting",
+                    "Enable paired Fusion deferred light-volume shaders independently")
+    .lifecycle(rex::cvar::Lifecycle::kHotReload);
 REXCVAR_DEFINE_BOOL(gta4_trace_modern_shaders, false, "GTA IV/Diagnostics",
                     "Log Modern shader execution, DoF passes, inputs, skips and periodic counts");
 REXCVAR_DEFINE_BOOL(gta4_trace_modern_shader_gpu, false, "GTA IV/Diagnostics",
@@ -15,7 +24,10 @@ REXCVAR_DEFINE_BOOL(gta4_trace_modern_shader_gpu, false, "GTA IV/Diagnostics",
 namespace rex::graphics::gta4_native {
 ModernShaderSettings ReadModernShaderSettings() {
   return {rex::cvar::Query<bool>("gta4_modern_shaders"),
-          rex::cvar::Query<bool>("gta4_disable_tlad_film_grain")};
+          rex::cvar::Query<bool>("gta4_disable_tlad_film_grain"),
+          rex::cvar::Query<bool>("gta4_lighting_fog"),
+          rex::cvar::Query<bool>("gta4_lighting_sky"),
+          rex::cvar::Query<bool>("gta4_lighting_light_volumes")};
 }
 bool ModernShaderTraceEnabled() {
   return rex::cvar::Query<bool>("gta4_trace_modern_shaders") || ModernShaderGpuProbeEnabled() ||
@@ -48,8 +60,10 @@ void ModernShaderDiagnostics::BeginFrame(bool enabled, ModernShaderSettings sett
   enabled_ = enabled; settings_ = settings; backend_ = backend;
   if (enabled_ && changed) {
     REXLOG_INFO("gta4-modern-exec: backend={} event=settings trace-frame={} enabled={} disable-tlad-grain={} "
-        "evidence=command-encoding detail-limit=2-per-result transitions=8 summary-every=300-guest-frames",
-        backend_, frame_, settings.enabled, settings.disable_tlad_grain);
+        "fog={} sky={} light-volume={} evidence=command-encoding detail-limit=2-per-result "
+        "transitions=8 summary-every=300-guest-frames",
+        backend_, frame_, settings.enabled, settings.disable_tlad_grain, settings.fog, settings.sky,
+        settings.light_volume);
     REXLOG_INFO("gta4-modern-exec: backend={} event=algorithms dof=stipple,bokeh16,tent4,depth-combine "
         "fog=radial-height-and-sky-color bloom=resolution-scaled-hue-preserving "
         "tone=gamma2.2-PQ-Frostbite32 sun=prepass,radial24,radial24,add "
@@ -136,7 +150,7 @@ void ModernShaderDiagnostics::Draw(const ModernDrawTrace& d) {
     case ModernShaderFamily::kFog: {
       const bool deferred = d.pixel == 0x1A6669BBAFDC43E7ull;
       const uint64_t required = deferred ? 0x001CB6F0u : 0x009CB6F0u;
-      if (report(ModernEffect::kFog, settings_.enabled && d.pixel_override,
+      if (report(ModernEffect::kFog, (settings_.enabled || settings_.fog) && d.pixel_override,
           deferred ? "deferred-radial-height-fog" : "forward-radial-height-fog", required) && e)
         REXLOG_INFO("gta4-modern-exec: backend={} event=fog-inputs density={} height-falloff={} "
             "altitude-tweak={} power={} camera-z={} far-clip={} sky-exposure={} "
