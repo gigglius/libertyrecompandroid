@@ -79,11 +79,28 @@ Initial controller testing should cover menu navigation, movement, camera direct
 context interactions. Do not map every gamepad input to an in-world action until the renderer and
 tracking path are stable.
 
+## Port code added
+
+The game target now compiles a platform-neutral VR frame bridge:
+- `src/gta4_vr_port_bridge.h/.cpp` defines the per-frame contract for two independent
+  OpenXR eye poses/FOVs, left/right aim and grip poses, Touch-style analog/button state,
+  predicted display time, focus/session state, and optional floor-space height.
+- The producer publishes a complete snapshot under a mutex; consumers receive a consistent
+  copy. Invalid poses, non-finite values, out-of-range controls, and non-monotonic frame
+  sequence numbers are rejected.
+- Session shutdown/loss can invalidate the snapshot so gameplay cannot reuse stale tracking.
+
+This is the first portable portion of the PC mod integrated into the actual GTA IV title
+build. It is deliberately independent of OpenXR headers and Windows/D3D types, so the Android
+target can compile it. It does not create an OpenXR session, populate snapshots, alter the
+camera, or render stereo yet.
+
 ## Current status
 
 - Android ARM64 APK workflow: added; build result pending.
 - Khronos OpenXR Vulkan test APK workflow: added; build result pending.
 - Quest 3 runtime/head/controller tracking: not yet verified on hardware.
+- Platform-neutral GTA4VR frame/action bridge: added to the GTA IV title target; Android build not yet run.
 - OpenXR session inside the GTA app: not implemented.
 - OpenXR eye swapchains connected to the GTA renderer: not implemented.
 - Stereo GTA camera rendering: not implemented.
