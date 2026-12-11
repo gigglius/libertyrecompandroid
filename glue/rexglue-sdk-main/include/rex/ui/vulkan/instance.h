@@ -27,7 +27,9 @@ class VulkanInstance {
  public:
   static std::unique_ptr<VulkanInstance> Create(
       bool with_surface, bool try_enable_validation,
-      const std::vector<std::string>& required_instance_extensions = {});
+      const std::vector<std::string>& required_instance_extensions = {},
+      uint32_t min_api_version = VK_API_VERSION_1_0,
+      uint32_t max_api_version = VK_API_VERSION_1_3);
 
   VulkanInstance(const VulkanInstance&) = delete;
   VulkanInstance& operator=(const VulkanInstance&) = delete;
