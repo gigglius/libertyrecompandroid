@@ -90,7 +90,7 @@ std::unique_ptr<VulkanProvider> VulkanProvider::CreateWithRuntimeRequirements(
         provider->vulkan_instance_.get(), selected, with_gpu_emulation, with_presentation,
         with_native_shader_support, with_dynamic_rendering,
         runtime_requirements.device_extensions);
-    if (!provider->vulkan_device_ && !runtime_requirements.select_physical_device) {
+    if (!provider->vulkan_device_) {
       REXLOG_ERROR("OpenXR-selected Vulkan physical device cannot satisfy ReXGlue requirements");
       return nullptr;
     }
@@ -117,7 +117,7 @@ std::unique_ptr<VulkanProvider> VulkanProvider::CreateWithRuntimeRequirements(
         with_dynamic_rendering);
   }
 
-  if (!provider->vulkan_device_) {
+  if (!provider->vulkan_device_ && !runtime_requirements.select_physical_device) {
     std::vector<VkPhysicalDevice> physical_devices_ordered = physical_devices;
     bool prefer_geometry_shader = REXCVAR_GET(vulkan_prefer_geometry_shader);
     bool prefer_fragment_stores = REXCVAR_GET(vulkan_prefer_fragment_stores_and_atomics);
