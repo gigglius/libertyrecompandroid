@@ -41,8 +41,9 @@ namespace rex {
 namespace ui {
 namespace vulkan {
 
-std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
-                                                       const bool try_enable_validation) {
+std::unique_ptr<VulkanInstance> VulkanInstance::Create(
+    const bool with_surface, const bool try_enable_validation,
+    const std::vector<std::string>& required_instance_extensions) {
   std::unique_ptr<VulkanInstance> vulkan_instance(new VulkanInstance());
 
   // Load the RenderDoc API if connected.
@@ -133,6 +134,13 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
   // Name pointers from `requested_extensions` will be used in the enabled
   // extensions vector.
   std::unordered_map<std::string, bool*> requested_extensions;
+  std::map<std::string, bool> required_extension_states;
+  for (const std::string& name : required_instance_extensions) {
+    if (!name.empty()) {
+      auto state = required_extension_states.emplace(name, false).first;
+      requested_extensions.try_emplace(name, &state->second);
+    }
+  }
 #if REX_PLATFORM_MAC && defined(VK_EXT_layer_settings)
   bool extension_ext_layer_settings = false;
   requested_extensions.emplace(VK_EXT_LAYER_SETTINGS_EXTENSION_NAME,
@@ -235,6 +243,13 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
     if (!*requested_extension_it->second) {
       enabled_extensions.emplace_back(requested_extension_it->first.c_str());
       *requested_extension_it->second = true;
+    }
+  }
+
+  for (const auto& [name, enabled] : required_extension_states) {
+    if (!enabled) {
+      REXLOG_ERROR("Required runtime Vulkan instance extension '{}' is unavailable", name);
+      return nullptr;
     }
   }
 
