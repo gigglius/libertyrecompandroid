@@ -391,9 +391,7 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(
   // an instance object."
   // "Vulkan 1.0 implementations were required to return
   // VK_ERROR_INCOMPATIBLE_DRIVER if apiVersion was larger than 1.0."
-  application_info.apiVersion = vulkan_instance->api_version_ >= VK_MAKE_API_VERSION(0, 1, 1, 0)
-                                    ? VulkanDevice::kHighestUsedApiMinorVersion
-                                    : VK_MAKE_API_VERSION(0, 1, 0, 0);
+  application_info.apiVersion = vulkan_instance->api_version_;
 
   VkInstanceCreateInfo instance_create_info;
   instance_create_info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
