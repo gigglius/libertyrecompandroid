@@ -24,6 +24,8 @@ namespace rex::ui::vulkan {
 struct VulkanRuntimeRequirements {
   std::vector<std::string> instance_extensions;
   std::vector<std::string> device_extensions;
+  uint32_t min_api_version = VK_API_VERSION_1_0;
+  uint32_t max_api_version = VK_API_VERSION_1_3;
   // Called after VkInstance creation and physical-device enumeration. Returning
   // VK_NULL_HANDLE means no runtime-compatible physical device was found.
   std::function<VkPhysicalDevice(VkInstance, const std::vector<VkPhysicalDevice>&)>
