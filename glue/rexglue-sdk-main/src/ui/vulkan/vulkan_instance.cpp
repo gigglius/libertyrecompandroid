@@ -246,8 +246,9 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(
     }
   }
 
-  for (const auto& [name, enabled] : required_extension_states) {
-    if (!enabled) {
+  for (const std::string& name : required_instance_extensions) {
+    const auto it = requested_extensions.find(name);
+    if (it == requested_extensions.end() || !*it->second) {
       REXLOG_ERROR("Required runtime Vulkan instance extension '{}' is unavailable", name);
       return nullptr;
     }
