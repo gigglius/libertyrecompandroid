@@ -80,7 +80,8 @@ struct VulkanFeatures {
 std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
     const VulkanInstance* const vulkan_instance, const VkPhysicalDevice physical_device,
     const bool with_gpu_emulation, const bool with_swapchain,
-    const bool with_native_shader_support, const bool with_dynamic_rendering) {
+    const bool with_native_shader_support, const bool with_dynamic_rendering,
+    const std::vector<std::string>& required_device_extensions) {
   assert_not_null(vulkan_instance);
   assert_not_null(physical_device);
 
@@ -199,6 +200,13 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
   // Name pointers from `requested_extensions` will be used in the enabled
   // extensions vector.
   std::unordered_map<std::string, bool*> requested_extensions;
+  std::map<std::string, bool> required_extension_states;
+  for (const std::string& name : required_device_extensions) {
+    if (!name.empty()) {
+      auto state = required_extension_states.emplace(name, false).first;
+      requested_extensions.try_emplace(name, &state->second);
+    }
+  }
 
   const auto request_promoted_extension = [&](const char* const name, uint32_t const major,
                                               uint32_t const minor, bool* const supported_ptr) {
@@ -379,6 +387,13 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
           *requested_extension_it->second = true;
         }
       }
+    }
+  }
+
+  for (const auto& [name, enabled] : required_extension_states) {
+    if (!enabled) {
+      REXLOG_WARN("Required runtime Vulkan device extension '{}' is unavailable", name);
+      return nullptr;
     }
   }
 
