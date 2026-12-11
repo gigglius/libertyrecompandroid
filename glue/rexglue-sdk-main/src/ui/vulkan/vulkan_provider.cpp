@@ -65,7 +65,9 @@ std::unique_ptr<VulkanProvider> VulkanProvider::CreateWithRuntimeRequirements(
       REXCVAR_GET(vulkan_validation_enabled);
   provider->vulkan_instance_ =
       VulkanInstance::Create(with_presentation, enable_validation,
-                             runtime_requirements.instance_extensions);
+                             runtime_requirements.instance_extensions,
+                             runtime_requirements.min_api_version,
+                             runtime_requirements.max_api_version);
   if (!provider->vulkan_instance_) {
     return nullptr;
   }
@@ -84,6 +86,12 @@ std::unique_ptr<VulkanProvider> VulkanProvider::CreateWithRuntimeRequirements(
     if (selected == VK_NULL_HANDLE ||
         std::find(physical_devices.begin(), physical_devices.end(), selected) == physical_devices.end()) {
       REXLOG_ERROR("OpenXR did not select a physical device from this Vulkan instance");
+      return nullptr;
+    }
+    VkPhysicalDeviceProperties selected_properties{};
+    provider->vulkan_instance_->functions().vkGetPhysicalDeviceProperties(selected, &selected_properties);
+    if (selected_properties.apiVersion < runtime_requirements.min_api_version) {
+      REXLOG_ERROR("OpenXR-selected Vulkan physical device is below the runtime's minimum API version");
       return nullptr;
     }
     provider->vulkan_device_ = VulkanDevice::CreateIfSupported(
