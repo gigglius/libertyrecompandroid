@@ -32,7 +32,8 @@ class VulkanDevice {
                                                          bool with_gpu_emulation,
                                                          bool with_swapchain,
                                                          bool with_native_shader_support = false,
-                                                         bool with_dynamic_rendering = false);
+                                                         bool with_dynamic_rendering = false,
+                                                         const std::vector<std::string>& required_device_extensions = {});
 
   VulkanDevice(const VulkanDevice&) = delete;
   VulkanDevice& operator=(const VulkanDevice&) = delete;
