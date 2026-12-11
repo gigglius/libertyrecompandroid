@@ -390,8 +390,9 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
     }
   }
 
-  for (const auto& [name, enabled] : required_extension_states) {
-    if (!enabled) {
+  for (const std::string& name : required_device_extensions) {
+    const auto it = requested_extensions.find(name);
+    if (it == requested_extensions.end() || !*it->second) {
       REXLOG_WARN("Required runtime Vulkan device extension '{}' is unavailable", name);
       return nullptr;
     }
