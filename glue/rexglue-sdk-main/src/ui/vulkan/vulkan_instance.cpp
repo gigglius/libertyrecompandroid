@@ -43,7 +43,8 @@ namespace vulkan {
 
 std::unique_ptr<VulkanInstance> VulkanInstance::Create(
     const bool with_surface, const bool try_enable_validation,
-    const std::vector<std::string>& required_instance_extensions) {
+    const std::vector<std::string>& required_instance_extensions,
+    const uint32_t min_api_version, const uint32_t max_api_version) {
   std::unique_ptr<VulkanInstance> vulkan_instance(new VulkanInstance());
 
   // Load the RenderDoc API if connected.
@@ -128,6 +129,12 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(
   if (ifn.vkEnumerateInstanceVersion) {
     ifn.vkEnumerateInstanceVersion(&vulkan_instance->api_version_);
   }
+
+  if (min_api_version > max_api_version || vulkan_instance->api_version_ < min_api_version) {
+    REXLOG_ERROR("Vulkan loader API version is outside the OpenXR runtime's required range");
+    return nullptr;
+  }
+  vulkan_instance->api_version_ = std::min(vulkan_instance->api_version_, max_api_version);
 
   // Enable extensions and layers.
 
