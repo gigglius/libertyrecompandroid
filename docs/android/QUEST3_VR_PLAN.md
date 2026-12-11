@@ -95,12 +95,38 @@ build. It is deliberately independent of OpenXR headers and Windows/D3D types, s
 target can compile it. It does not create an OpenXR session, populate snapshots, alter the
 camera, or render stereo yet.
 
+## ReXGlue Vulkan runtime hand-off seam
+
+The Vulkan provider now exposes `VulkanRuntimeRequirements` and
+`VulkanProvider::CreateWithRuntimeRequirements(...)`. A platform XR bootstrap can supply:
+- the runtime-required Vulkan instance extension names;
+- the runtime-required Vulkan device extension names; and
+- a physical-device selector callback, invoked after ReXGlue creates its Vulkan instance and
+  enumerates devices. The callback must return the exact physical device selected by OpenXR,
+  or `VK_NULL_HANDLE`; ReXGlue rejects a different or unavailable device.
+
+The required extension lists are checked against the implementation's advertised extensions
+and enabled during ReXGlue's normal instance/device creation. The old `Create(...)` entry
+point delegates with an empty requirements object, preserving non-XR startup. The OpenXR
+callback path is strict: it will not silently fall back to a different GPU.
+
+This is an integration seam, not an OpenXR implementation. No Android code currently calls
+`CreateWithRuntimeRequirements`. The next XR bootstrap must initialize the Khronos Android
+loader, create the OpenXR instance/system, query Vulkan requirements and required extension
+strings, then invoke the provider with the extension lists and a selector that calls
+`xrGetVulkanGraphicsDeviceKHR` for the already-created Vulkan instance. It must also ensure
+the chosen Vulkan API version is within the runtime's reported min/max range before device
+creation. The XR session binding must use ReXGlue's exact instance/device/graphics queue;
+queue access must remain externally synchronized with OpenXR frame/swapchain operations.
+
 ## Current status
 
 - Android ARM64 APK workflow: added; build result pending.
 - Khronos OpenXR Vulkan test APK workflow: added; build result pending.
 - Quest 3 runtime/head/controller tracking: not yet verified on hardware.
 - Platform-neutral GTA4VR frame/action bridge: added to the GTA IV title target; Android build not yet run.
+- ReXGlue runtime Vulkan extension/device-selection seam: added; not yet called by Android XR bootstrap.
+- Android OpenXR loader/instance/system and Vulkan requirements negotiation: not implemented.
 - OpenXR session inside the GTA app: not implemented.
 - OpenXR eye swapchains connected to the GTA renderer: not implemented.
 - Stereo GTA camera rendering: not implemented.
