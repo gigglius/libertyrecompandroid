@@ -102,6 +102,22 @@ build. It is deliberately independent of OpenXR headers and Windows/D3D types, s
 target can compile it. It does not create an OpenXR session, populate snapshots, alter the
 camera, or render stereo yet.
 
+## Android loader package and provider factory call site
+
+The Android app module now declares
+`org.khronos.openxr:openxr_loader_for_android:1.0.34`, so the Khronos loader AAR is included
+in APK native-library packaging. The Khronos SDK headers are pinned as a source submodule and
+added to the Android GTA target's include path; Android native code also links `dl` for runtime
+loader resolution.
+
+The actual provider factory call site is
+`rex::graphics::vulkan::VulkanGraphicsSystem::CreateProvider` in
+`src/graphics/vulkan/graphics_system.cpp`. It currently calls
+`VulkanProvider::Create(true, with_presentation)`. This is the integration point that must be
+changed to consume Android XR bootstrap state and call
+`VulkanProvider::CreateWithRuntimeRequirements(...)`; the Android loader package alone does
+not initialize OpenXR and this call site has not been switched yet.
+
 ## ReXGlue Vulkan runtime hand-off seam
 
 The Vulkan provider now exposes `VulkanRuntimeRequirements` and
