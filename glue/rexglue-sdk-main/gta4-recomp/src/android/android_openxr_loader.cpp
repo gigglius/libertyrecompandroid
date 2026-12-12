@@ -29,8 +29,6 @@ struct OpenXRRuntime {
   XrInstance instance = XR_NULL_HANDLE;
   XrSystemId system_id = XR_NULL_SYSTEM_ID;
   PFN_xrGetVulkanGraphicsRequirements2KHR get_graphics_requirements = nullptr;
-  PFN_xrGetVulkanInstanceExtensionsKHR get_instance_extensions = nullptr;
-  PFN_xrGetVulkanDeviceExtensionsKHR get_device_extensions = nullptr;
   PFN_xrGetVulkanGraphicsDevice2KHR get_graphics_device = nullptr;
   PFN_xrCreateVulkanInstanceKHR create_vulkan_instance = nullptr;
   PFN_xrCreateVulkanDeviceKHR create_vulkan_device = nullptr;
@@ -63,30 +61,6 @@ std::vector<std::string> SplitExtensions(const std::string& text) {
   return result;
 }
 
-bool GetExtensionString(PFN_xrGetVulkanInstanceExtensionsKHR function, XrInstance instance,
-                        XrSystemId system, std::string& output) {
-  uint32_t length = 0;
-  XrResult result = function(instance, system, 0, &length, nullptr);
-  if (XR_FAILED(result) || length == 0) return false;
-  std::vector<char> buffer(length, '\0');
-  result = function(instance, system, length, &length, buffer.data());
-  if (XR_FAILED(result)) return false;
-  output.assign(buffer.data());
-  return true;
-}
-
-bool GetExtensionString(PFN_xrGetVulkanDeviceExtensionsKHR function, XrInstance instance,
-                        XrSystemId system, std::string& output) {
-  uint32_t length = 0;
-  XrResult result = function(instance, system, 0, &length, nullptr);
-  if (XR_FAILED(result) || length == 0) return false;
-  std::vector<char> buffer(length, '\0');
-  result = function(instance, system, length, &length, buffer.data());
-  if (XR_FAILED(result)) return false;
-  output.assign(buffer.data());
-  return true;
-}
-
 uint32_t ToVulkanApiVersion(XrVersion version) {
   return VK_MAKE_API_VERSION(0, XR_VERSION_MAJOR(version), XR_VERSION_MINOR(version),
                              XR_VERSION_PATCH(version));
@@ -102,19 +76,10 @@ bool PublishRuntimeRequirements(const std::shared_ptr<OpenXRRuntime>& runtime) {
     return false;
   }
 
-  std::string instance_extension_text;
-  std::string device_extension_text;
-  if (!GetExtensionString(runtime->get_instance_extensions, runtime->instance,
-                          runtime->system_id, instance_extension_text) ||
-      !GetExtensionString(runtime->get_device_extensions, runtime->instance,
-                          runtime->system_id, device_extension_text)) {
-    __android_log_print(ANDROID_LOG_ERROR, kTag, "Could not query runtime Vulkan extension strings");
-    return false;
-  }
-
   auto requirements = rex::ui::vulkan::VulkanRuntimeRequirements{};
-  requirements.instance_extensions = SplitExtensions(instance_extension_text);
-  requirements.device_extensions = SplitExtensions(device_extension_text);
+  // XR_KHR_vulkan_enable2's creation wrappers merge runtime-required extensions
+  // into these application create infos; the legacy enable extension's string
+  // query commands are intentionally not used here.
   requirements.min_api_version = ToVulkanApiVersion(graphics_requirements.minApiVersionSupported);
   requirements.max_api_version = ToVulkanApiVersion(graphics_requirements.maxApiVersionSupported);
   requirements.select_physical_device = [runtime](VkInstance vk_instance,
@@ -156,12 +121,11 @@ bool PublishRuntimeRequirements(const std::shared_ptr<OpenXRRuntime>& runtime) {
 
   rex::ui::vulkan::VulkanProvider::SetRuntimeRequirements(requirements);
   __android_log_print(ANDROID_LOG_INFO, kTag,
-      "Published OpenXR Vulkan requirements (API %u.%u through %u.%u; %zu instance and %zu device extensions)",
+      "Published OpenXR Vulkan requirements (API %u.%u through %u.%u; enable2 callbacks active)",
       XR_VERSION_MAJOR(graphics_requirements.minApiVersionSupported),
       XR_VERSION_MINOR(graphics_requirements.minApiVersionSupported),
       XR_VERSION_MAJOR(graphics_requirements.maxApiVersionSupported),
-      XR_VERSION_MINOR(graphics_requirements.maxApiVersionSupported),
-      requirements.instance_extensions.size(), requirements.device_extensions.size());
+      XR_VERSION_MINOR(graphics_requirements.maxApiVersionSupported));
   return true;
 }
 
@@ -228,8 +192,6 @@ bool CreateOpenXRRuntime() {
     runtime->member = reinterpret_cast<decltype(runtime->member)>(function); \\
   } while (false)
   LOAD_XR(xrGetVulkanGraphicsRequirements2KHR, get_graphics_requirements);
-  LOAD_XR(xrGetVulkanInstanceExtensionsKHR, get_instance_extensions);
-  LOAD_XR(xrGetVulkanDeviceExtensionsKHR, get_device_extensions);
   LOAD_XR(xrGetVulkanGraphicsDevice2KHR, get_graphics_device);
   LOAD_XR(xrCreateVulkanInstanceKHR, create_vulkan_instance);
   LOAD_XR(xrCreateVulkanDeviceKHR, create_vulkan_device);
