@@ -168,3 +168,11 @@ The Khronos Android loader AAR and pinned OpenXR headers are now included in the
 
 This is only loader initialization. It does not create `XrInstance`/`XrSystemId`, enable `XR_KHR_vulkan_enable2`, create Vulkan objects through the OpenXR runtime, or create a session. The next provider change must add runtime-owned `xrCreateVulkanInstanceKHR` and `xrCreateVulkanDeviceKHR` callbacks; extension-name validation plus a physical-device selector alone is insufficient for the enable2 creation path. The native bootstrap has not yet been built with the Android NDK or run on Quest 3.
 
+## OpenXR-owned Vulkan creation hand-off (2026-12-12)
+
+The ReXGlue Vulkan provider now accepts runtime creation callbacks for both `VkInstance` and `VkDevice`. These callbacks are passed through the Vulkan instance/device builders and invoked in place of direct `vkCreateInstance` / `vkCreateDevice`, allowing an Android OpenXR bootstrap to call `xrCreateVulkanInstanceKHR` and `xrCreateVulkanDeviceKHR` from `XR_KHR_vulkan_enable2`. Existing loader dispatch and ReXGlue Vulkan object ownership remain in place.
+
+The runtime requirements can be published and retrieved through a mutex-protected provider hand-off. `VulkanGraphicsSystem::CreateProvider` now selects `CreateWithRuntimeRequirements` when those requirements have been published; otherwise it retains the existing ordinary Vulkan presenter path.
+
+**Not yet complete:** the current Android bootstrap still only calls `xrInitializeLoaderKHR`. It does not yet create an `XrInstance`/`XrSystemId`, resolve the enable2 functions, query runtime extension strings/API bounds, construct the callbacks, or publish runtime requirements. Thus the graphics factory's XR branch is wired but not yet activated at runtime. No Android build or Quest 3 test has validated these changes.
+
