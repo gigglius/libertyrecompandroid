@@ -198,3 +198,13 @@ After the XR-aware provider successfully creates the Vulkan instance and device 
 If the runtime-owned Vulkan provider cannot be created, the graphics factory retries the ordinary Vulkan provider. If session creation fails, the created Vulkan provider remains available for the existing Android presentation fallback. The hook is Android-only.
 
 **Still not implemented:** Android activity/session READY/FOCUSED event handling, `xrBeginSession`, view configuration, swapchains, wait/begin/locate/acquire/render/release/end frame loop, and GTA IV per-eye rendering. Queue external synchronization for frame/swapchain calls must be implemented before those calls are introduced. No Android NDK build or Quest 3 runtime validation has been run for this change.
+
+## Android lifecycle, READY session start, and stereo swapchains (2026-12-12)
+
+The Android activity now forwards `onResume` / `onPause` to the native OpenXR runtime. A dedicated OpenXR event worker polls `xrPollEvent`, tracks `XrSessionState`, and calls `xrBeginSession` only when the runtime has reported `XR_SESSION_STATE_READY` and Android is resumed. On Android pause it requests session exit once; on `STOPPING` it calls `xrEndSession`. EXITING and LOSS_PENDING terminate the event worker.
+
+After a successful begin, the worker queries the primary stereo view configuration and creates **two independent swapchains**, one per eye, using each eye's recommended width, height, and sample count. It chooses a supported RGBA/BGRA sRGB format where available, with UNORM fallbacks, and enumerates the runtime-owned Vulkan images for each swapchain. No mono image is copied between eyes.
+
+Queue synchronization: the OpenXR lifecycle worker does not submit Vulkan work. ReXGlue already provides `VulkanDevice::AcquireQueue(queue_family, queue_index)`, whose RAII acquisition locks the exact per-queue recursive mutex used by the renderer. The future XR frame renderer must hold that guard around every host `vkQueue*` call on the shared graphics queue; no separate XR-only mutex is introduced.
+
+**Still outstanding:** `xrWaitFrame` / `xrBeginFrame` / `xrLocateViews`, per-eye image acquire/wait/release, Vulkan command recording/submission under the shared queue guard, `xrEndFrame`, and GTA IV camera/projection injection plus independent scene rendering. Android NDK compilation and Quest 3 runtime behavior remain unverified.
