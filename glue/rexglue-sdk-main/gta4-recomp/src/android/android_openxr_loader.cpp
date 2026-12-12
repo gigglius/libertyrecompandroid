@@ -437,6 +437,17 @@ bool CreateAndroidOpenXRSession(VulkanProvider* provider) {
 }
 }  // namespace rex::ui::vulkan
 
+extern "C" JNIEXPORT void JNICALL
+Java_com_libertyrecomp_LibertyActivity_nativeSetAndroidResumed(
+    JNIEnv*, jclass, jboolean resumed) {
+  std::shared_ptr<OpenXRRuntime> runtime;
+  {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    runtime = g_runtime;
+  }
+  if (runtime) runtime->android_resumed.store(resumed == JNI_TRUE);
+}
+
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_libertyrecomp_LibertyActivity_nativeInitializeOpenXRLoader(
     JNIEnv* env, jclass, jobject activity) {
