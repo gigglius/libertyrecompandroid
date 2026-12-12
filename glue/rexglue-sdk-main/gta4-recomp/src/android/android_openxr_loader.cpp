@@ -28,6 +28,8 @@ constexpr const char* kVulkanExtension = XR_KHR_VULKAN_ENABLE2_EXTENSION_NAME;
 struct OpenXRRuntime {
   XrInstance instance = XR_NULL_HANDLE;
   XrSystemId system_id = XR_NULL_SYSTEM_ID;
+  XrSession session = XR_NULL_HANDLE;
+  PFN_xrCreateSession create_session = nullptr;
   PFN_xrGetVulkanGraphicsRequirements2KHR get_graphics_requirements = nullptr;
   PFN_xrGetVulkanGraphicsDevice2KHR get_graphics_device = nullptr;
   PFN_xrCreateVulkanInstanceKHR create_vulkan_instance = nullptr;
@@ -181,6 +183,9 @@ bool CreateOpenXRRuntime() {
 
   PFN_xrGetInstanceProcAddr get_proc = get_instance_proc_addr;
   PFN_xrGetSystem get_system = nullptr;
+  result = get_proc(runtime->instance, "xrCreateSession",
+      reinterpret_cast<PFN_xrVoidFunction*>(&runtime->create_session));
+  if (XR_FAILED(result) || !runtime->create_session) { LogXrError("resolve xrCreateSession", result); return false; }
   result = get_proc(runtime->instance, "xrGetSystem",
       reinterpret_cast<PFN_xrVoidFunction*>(&get_system));
   if (XR_FAILED(result) || !get_system) { LogXrError("resolve xrGetSystem", result); return false; }
@@ -234,6 +239,47 @@ bool CreateOpenXRRuntime() {
   return true;
 }
 }  // namespace
+
+namespace rex::ui::vulkan {
+bool CreateAndroidOpenXRSession(VulkanProvider* provider) {
+  if (!provider || !g_runtime || g_runtime->session != XR_NULL_HANDLE) return false;
+  VulkanDevice* device = provider->vulkan_device();
+  VulkanInstance* instance = provider->vulkan_instance();
+  if (!device || !instance || device->device() == VK_NULL_HANDLE ||
+      device->physical_device() == VK_NULL_HANDLE || instance->instance() == VK_NULL_HANDLE) {
+    __android_log_print(ANDROID_LOG_ERROR, kTag, "Cannot create OpenXR session: Vulkan provider handles are incomplete");
+    return false;
+  }
+  const uint32_t queue_family = device->queue_family_graphics_compute();
+  if (queue_family == UINT32_MAX || queue_family >= device->queue_families().size() ||
+      device->queue_families()[queue_family].queues.empty()) {
+    __android_log_print(ANDROID_LOG_ERROR, kTag, "Cannot create OpenXR session: no graphics queue is available");
+    return false;
+  }
+
+  XrGraphicsBindingVulkan2KHR binding{XR_TYPE_GRAPHICS_BINDING_VULKAN2_KHR};
+  binding.instance = instance->instance();
+  binding.physicalDevice = device->physical_device();
+  binding.device = device->device();
+  binding.queueFamilyIndex = queue_family;
+  binding.queueIndex = 0;
+
+  XrSessionCreateInfo create_info{XR_TYPE_SESSION_CREATE_INFO};
+  create_info.next = &binding;
+  create_info.systemId = g_runtime->system_id;
+  const XrResult result = g_runtime->create_session(g_runtime->instance, &create_info,
+                                                     &g_runtime->session);
+  if (XR_FAILED(result)) {
+    LogXrError("xrCreateSession(Vulkan2)", result);
+    g_runtime->session = XR_NULL_HANDLE;
+    return false;
+  }
+  __android_log_print(ANDROID_LOG_INFO, kTag,
+      "OpenXR session created with ReXGlue Vulkan device and graphics queue family %u index 0",
+      queue_family);
+  return true;
+}
+}  // namespace rex::ui::vulkan
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_libertyrecomp_LibertyActivity_nativeInitializeOpenXRLoader(
