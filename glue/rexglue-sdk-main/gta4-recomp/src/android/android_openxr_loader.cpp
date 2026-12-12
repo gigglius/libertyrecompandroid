@@ -11,6 +11,10 @@
 #include <android/log.h>
 
 #include <algorithm>
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <thread>
 #include <cstdio>
 #include <memory>
 #include <mutex>
@@ -30,6 +34,25 @@ struct OpenXRRuntime {
   XrSystemId system_id = XR_NULL_SYSTEM_ID;
   XrSession session = XR_NULL_HANDLE;
   PFN_xrCreateSession create_session = nullptr;
+  PFN_xrPollEvent poll_event = nullptr;
+  PFN_xrBeginSession begin_session = nullptr;
+  PFN_xrEndSession end_session = nullptr;
+  PFN_xrRequestExitSession request_exit_session = nullptr;
+  PFN_xrEnumerateViewConfigurationViews enumerate_views = nullptr;
+  PFN_xrEnumerateSwapchainFormats enumerate_swapchain_formats = nullptr;
+  PFN_xrCreateSwapchain create_swapchain = nullptr;
+  PFN_xrEnumerateSwapchainImages enumerate_swapchain_images = nullptr;
+  std::atomic<bool> android_resumed{false};
+  std::atomic<bool> session_running{false};
+  std::atomic<bool> session_ready{false};
+  struct EyeSwapchain {
+    XrSwapchain handle = XR_NULL_HANDLE;
+    int64_t format = 0;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    std::vector<XrSwapchainImageVulkan2KHR> images;
+  };
+  std::array<EyeSwapchain, 2> eyes;
   PFN_xrGetVulkanGraphicsRequirements2KHR get_graphics_requirements = nullptr;
   PFN_xrGetVulkanGraphicsDevice2KHR get_graphics_device = nullptr;
   PFN_xrCreateVulkanInstanceKHR create_vulkan_instance = nullptr;
@@ -186,6 +209,22 @@ bool CreateOpenXRRuntime() {
   result = get_proc(runtime->instance, "xrCreateSession",
       reinterpret_cast<PFN_xrVoidFunction*>(&runtime->create_session));
   if (XR_FAILED(result) || !runtime->create_session) { LogXrError("resolve xrCreateSession", result); return false; }
+  result = get_proc(runtime->instance, "xrPollEvent", reinterpret_cast<PFN_xrVoidFunction*>(&runtime->poll_event));
+  if (XR_FAILED(result) || !runtime->poll_event) { LogXrError("resolve xrPollEvent", result); return false; }
+  result = get_proc(runtime->instance, "xrBeginSession", reinterpret_cast<PFN_xrVoidFunction*>(&runtime->begin_session));
+  if (XR_FAILED(result) || !runtime->begin_session) { LogXrError("resolve xrBeginSession", result); return false; }
+  result = get_proc(runtime->instance, "xrEndSession", reinterpret_cast<PFN_xrVoidFunction*>(&runtime->end_session));
+  if (XR_FAILED(result) || !runtime->end_session) { LogXrError("resolve xrEndSession", result); return false; }
+  result = get_proc(runtime->instance, "xrRequestExitSession", reinterpret_cast<PFN_xrVoidFunction*>(&runtime->request_exit_session));
+  if (XR_FAILED(result) || !runtime->request_exit_session) { LogXrError("resolve xrRequestExitSession", result); return false; }
+  result = get_proc(runtime->instance, "xrEnumerateViewConfigurationViews", reinterpret_cast<PFN_xrVoidFunction*>(&runtime->enumerate_views));
+  if (XR_FAILED(result) || !runtime->enumerate_views) { LogXrError("resolve xrEnumerateViewConfigurationViews", result); return false; }
+  result = get_proc(runtime->instance, "xrEnumerateSwapchainFormats", reinterpret_cast<PFN_xrVoidFunction*>(&runtime->enumerate_swapchain_formats));
+  if (XR_FAILED(result) || !runtime->enumerate_swapchain_formats) { LogXrError("resolve xrEnumerateSwapchainFormats", result); return false; }
+  result = get_proc(runtime->instance, "xrCreateSwapchain", reinterpret_cast<PFN_xrVoidFunction*>(&runtime->create_swapchain));
+  if (XR_FAILED(result) || !runtime->create_swapchain) { LogXrError("resolve xrCreateSwapchain", result); return false; }
+  result = get_proc(runtime->instance, "xrEnumerateSwapchainImages", reinterpret_cast<PFN_xrVoidFunction*>(&runtime->enumerate_swapchain_images));
+  if (XR_FAILED(result) || !runtime->enumerate_swapchain_images) { LogXrError("resolve xrEnumerateSwapchainImages", result); return false; }
   result = get_proc(runtime->instance, "xrGetSystem",
       reinterpret_cast<PFN_xrVoidFunction*>(&get_system));
   if (XR_FAILED(result) || !get_system) { LogXrError("resolve xrGetSystem", result); return false; }
@@ -280,6 +319,120 @@ bool CreateAndroidOpenXRSession(VulkanProvider* provider) {
   __android_log_print(ANDROID_LOG_INFO, kTag,
       "OpenXR session created with ReXGlue Vulkan device and graphics queue family %u index 0",
       queue_family);
+
+  // OpenXR event processing is independent of SDL's render thread. READY is
+  // not sufficient by itself: Android must also have resumed before begin.
+  auto runtime = g_runtime;
+  std::thread([runtime]() {
+    auto create_eye_swapchains = [runtime]() -> bool {
+      uint32_t view_count = 0;
+      XrResult xr = runtime->enumerate_views(runtime->instance, runtime->system_id,
+          XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, 0, &view_count, nullptr);
+      if (XR_FAILED(xr) || view_count != 2) {
+        LogXrError("enumerate stereo view count", xr);
+        return false;
+      }
+      std::array<XrViewConfigurationView, 2> views{};
+      for (auto& view : views) view.type = XR_TYPE_VIEW_CONFIGURATION_VIEW;
+      xr = runtime->enumerate_views(runtime->instance, runtime->system_id,
+          XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, 2, &view_count, views.data());
+      if (XR_FAILED(xr)) { LogXrError("enumerate stereo views", xr); return false; }
+
+      uint32_t format_count = 0;
+      xr = runtime->enumerate_swapchain_formats(runtime->session, 0, &format_count, nullptr);
+      if (XR_FAILED(xr) || format_count == 0) { LogXrError("enumerate swapchain formats", xr); return false; }
+      std::vector<int64_t> formats(format_count);
+      xr = runtime->enumerate_swapchain_formats(runtime->session, format_count, &format_count, formats.data());
+      if (XR_FAILED(xr)) { LogXrError("read swapchain formats", xr); return false; }
+      const int64_t preferred[] = {VK_FORMAT_R8G8B8A8_SRGB, VK_FORMAT_B8G8R8A8_SRGB,
+                                   VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_B8G8R8A8_UNORM};
+      int64_t selected = 0;
+      for (int64_t candidate : preferred) {
+        if (std::find(formats.begin(), formats.end(), candidate) != formats.end()) {
+          selected = candidate; break;
+        }
+      }
+      if (!selected) {
+        __android_log_print(ANDROID_LOG_ERROR, kTag, "Runtime exposes no supported RGBA/BGRA swapchain format");
+        return false;
+      }
+
+      for (uint32_t eye = 0; eye < 2; ++eye) {
+        auto& target = runtime->eyes[eye];
+        target.format = selected;
+        target.width = views[eye].recommendedImageRectWidth;
+        target.height = views[eye].recommendedImageRectHeight;
+        XrSwapchainCreateInfo swapchain_info{XR_TYPE_SWAPCHAIN_CREATE_INFO};
+        swapchain_info.usageFlags = XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT |
+                                    XR_SWAPCHAIN_USAGE_SAMPLED_BIT;
+        swapchain_info.format = selected;
+        swapchain_info.sampleCount = views[eye].recommendedSwapchainSampleCount;
+        swapchain_info.width = target.width;
+        swapchain_info.height = target.height;
+        swapchain_info.faceCount = 1;
+        swapchain_info.arraySize = 1;
+        swapchain_info.mipCount = 1;
+        xr = runtime->create_swapchain(runtime->session, &swapchain_info, &target.handle);
+        if (XR_FAILED(xr)) { LogXrError("create per-eye swapchain", xr); return false; }
+        uint32_t image_count = 0;
+        xr = runtime->enumerate_swapchain_images(target.handle, 0, &image_count, nullptr);
+        if (XR_FAILED(xr) || image_count == 0) { LogXrError("enumerate swapchain image count", xr); return false; }
+        target.images.resize(image_count);
+        for (auto& image : target.images) image.type = XR_TYPE_SWAPCHAIN_IMAGE_VULKAN2_KHR;
+        xr = runtime->enumerate_swapchain_images(target.handle, image_count, &image_count,
+            reinterpret_cast<XrSwapchainImageBaseHeader*>(target.images.data()));
+        if (XR_FAILED(xr)) { LogXrError("enumerate Vulkan swapchain images", xr); return false; }
+      }
+      __android_log_print(ANDROID_LOG_INFO, kTag,
+          "Created independent left/right OpenXR swapchains (%ux%u, format %lld)",
+          runtime->eyes[0].width, runtime->eyes[0].height, (long long)selected);
+      return true;
+    };
+
+    XrSessionState state = XR_SESSION_STATE_UNKNOWN;
+    while (runtime->session != XR_NULL_HANDLE) {
+      XrEventDataBuffer event{XR_TYPE_EVENT_DATA_BUFFER};
+      XrResult poll = runtime->poll_event(runtime->instance, &event);
+      while (poll == XR_SUCCESS) {
+        if (event.type == XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED) {
+          const auto& changed = reinterpret_cast<const XrEventDataSessionStateChanged&>(event);
+          state = changed.state;
+          runtime->session_ready.store(state == XR_SESSION_STATE_READY);
+          if (state == XR_SESSION_STATE_STOPPING && runtime->session_running.exchange(false)) {
+            const XrResult ended = runtime->end_session(runtime->session);
+            if (XR_FAILED(ended)) LogXrError("xrEndSession", ended);
+          }
+          if (state == XR_SESSION_STATE_EXITING || state == XR_SESSION_STATE_LOSS_PENDING) {
+            runtime->session_ready.store(false);
+            runtime->session_running.store(false);
+            return;
+          }
+        }
+        event = XrEventDataBuffer{XR_TYPE_EVENT_DATA_BUFFER};
+        poll = runtime->poll_event(runtime->instance, &event);
+      }
+      if (poll != XR_EVENT_UNAVAILABLE && XR_FAILED(poll)) LogXrError("xrPollEvent", poll);
+
+      if (state == XR_SESSION_STATE_READY && runtime->android_resumed.load() &&
+          !runtime->session_running.load()) {
+        XrSessionBeginInfo begin_info{XR_TYPE_SESSION_BEGIN_INFO};
+        begin_info.primaryViewConfigurationType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
+        XrResult begun = runtime->begin_session(runtime->session, &begin_info);
+        if (XR_SUCCEEDED(begun)) {
+          runtime->session_running.store(true);
+          if (runtime->eyes[0].handle == XR_NULL_HANDLE && !create_eye_swapchains()) {
+            __android_log_print(ANDROID_LOG_ERROR, kTag, "Eye swapchain setup failed after session begin");
+          }
+        } else LogXrError("xrBeginSession", begun);
+      }
+      if (!runtime->android_resumed.load() && runtime->session_running.load()) {
+        const XrResult requested = runtime->request_exit_session(runtime->session);
+        if (XR_FAILED(requested) && requested != XR_ERROR_SESSION_NOT_RUNNING)
+          LogXrError("xrRequestExitSession", requested);
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+  }).detach();
   return true;
 }
 }  // namespace rex::ui::vulkan
