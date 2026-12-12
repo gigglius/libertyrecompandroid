@@ -383,7 +383,7 @@ bool CreateAndroidOpenXRSession(VulkanProvider* provider) {
         xr = runtime->enumerate_swapchain_images(target.handle, 0, &image_count, nullptr);
         if (XR_FAILED(xr) || image_count == 0) { LogXrError("enumerate swapchain image count", xr); return false; }
         target.images.resize(image_count);
-        for (auto& image : target.images) image.type = XR_TYPE_SWAPCHAIN_IMAGE_VULKAN2_KHR;
+        for (auto& image : target.images) image.type = XR_TYPE_SWAPCHAIN_IMAGE_VULKAN_KHR;
         xr = runtime->enumerate_swapchain_images(target.handle, image_count, &image_count,
             reinterpret_cast<XrSwapchainImageBaseHeader*>(target.images.data()));
         if (XR_FAILED(xr)) { LogXrError("enumerate Vulkan swapchain images", xr); return false; }
