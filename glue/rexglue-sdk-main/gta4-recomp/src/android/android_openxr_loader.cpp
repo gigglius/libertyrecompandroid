@@ -363,6 +363,7 @@ bool CreateAndroidOpenXRSession(VulkanProvider* provider) {
 
       for (uint32_t eye = 0; eye < 2; ++eye) {
         auto& target = runtime->eyes[eye];
+        if (target.handle != XR_NULL_HANDLE) continue;
         target.format = selected;
         target.width = views[eye].recommendedImageRectWidth;
         target.height = views[eye].recommendedImageRectHeight;
