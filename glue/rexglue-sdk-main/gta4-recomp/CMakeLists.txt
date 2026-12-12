@@ -337,6 +337,7 @@ elseif(ANDROID)
         ${CMAKE_CURRENT_SOURCE_DIR}/../thirdparty/crypto
         ${CMAKE_CURRENT_SOURCE_DIR}/../thirdparty/imgui
         ${CMAKE_CURRENT_SOURCE_DIR}/../thirdparty/inja/third_party/include
+        ${LIBERTY_RECOMP_WORKSPACE_ROOT}/thirdparty/OpenXR-SDK-Source/include
     )
     set_property(SOURCE src/gta4_native_hooks.cpp APPEND PROPERTY INCLUDE_DIRECTORIES
         "${CMAKE_CURRENT_SOURCE_DIR}/../src")
@@ -402,7 +403,8 @@ elseif(ANDROID)
     # (counters written to files/pgo every minute); a path to a merged
     # .profdata builds the optimized one. Empty: off.
     set(LIBERTY_ANDROID_PGO "" CACHE STRING "Android libmain PGO: generate | <file.profdata>")
-    target_sources(LibertyRecomp PRIVATE src/android/android_pgo_dump.cpp
+    target_sources(LibertyRecomp PRIVATE src/android/android_openxr_loader.cpp
+        src/android/android_pgo_dump.cpp
         src/android/android_frame_wait_hook.cpp
         src/android/android_stale_object_guard.cpp
         src/android/android_thread_pinning.cpp
