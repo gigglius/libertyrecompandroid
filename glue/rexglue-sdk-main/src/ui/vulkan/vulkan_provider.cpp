@@ -123,7 +123,8 @@ std::unique_ptr<VulkanProvider> VulkanProvider::CreateWithRuntimeRequirements(
     provider->vulkan_device_ = VulkanDevice::CreateIfSupported(
         provider->vulkan_instance_.get(), physical_devices[REXCVAR_GET(vulkan_device)],
         with_gpu_emulation, with_presentation, with_native_shader_support,
-        with_dynamic_rendering, runtime_requirements.device_extensions);
+        with_dynamic_rendering, runtime_requirements.device_extensions,
+        runtime_requirements.create_device);
   }
 
   if (!provider->vulkan_device_ && !runtime_requirements.select_physical_device) {
