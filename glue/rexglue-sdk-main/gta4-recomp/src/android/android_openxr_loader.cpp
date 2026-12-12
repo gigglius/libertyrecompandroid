@@ -11,6 +11,7 @@
 #include <vulkan/vulkan.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <memory>
 #include <mutex>
 #include <sstream>
@@ -164,7 +165,7 @@ bool PublishRuntimeRequirements(const std::shared_ptr<OpenXRRuntime>& runtime) {
   return true;
 }
 
-bool CreateOpenXRRuntime(JNIEnv* env, jobject activity) {
+bool CreateOpenXRRuntime() {
   auto get_instance_proc_addr = reinterpret_cast<PFN_xrGetInstanceProcAddr>(
       dlsym(g_loader_library, "xrGetInstanceProcAddr"));
   if (!get_instance_proc_addr) return false;
@@ -215,6 +216,10 @@ bool CreateOpenXRRuntime(JNIEnv* env, jobject activity) {
   }
 
   PFN_xrGetInstanceProcAddr get_proc = get_instance_proc_addr;
+  PFN_xrGetSystem get_system = nullptr;
+  result = get_proc(runtime->instance, "xrGetSystem",
+      reinterpret_cast<PFN_xrVoidFunction*>(&get_system));
+  if (XR_FAILED(result) || !get_system) { LogXrError("resolve xrGetSystem", result); return false; }
 #define LOAD_XR(name, member) \\
   do { \\
     PFN_xrVoidFunction function = nullptr; \\
@@ -232,7 +237,7 @@ bool CreateOpenXRRuntime(JNIEnv* env, jobject activity) {
 
   XrSystemGetInfo system_info{XR_TYPE_SYSTEM_GET_INFO};
   system_info.formFactor = XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY;
-  result = xrGetSystem(runtime->instance, &system_info, &runtime->system_id);
+  result = get_system(runtime->instance, &system_info, &runtime->system_id);
   if (XR_FAILED(result)) {
     LogXrError("xrGetSystem(HMD)", result);
     return false;
@@ -310,7 +315,7 @@ Java_com_libertyrecomp_LibertyActivity_nativeInitializeOpenXRLoader(
   }
 
   g_initialized = true;
-  const bool runtime_ready = CreateOpenXRRuntime(env, activity);
+  const bool runtime_ready = CreateOpenXRRuntime();
   if (!runtime_ready) {
     rex::ui::vulkan::VulkanProvider::ClearRuntimeRequirements();
     __android_log_print(ANDROID_LOG_WARN, kTag,
