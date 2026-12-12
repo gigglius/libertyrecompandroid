@@ -93,21 +93,10 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
   ifn.vkGetPhysicalDeviceProperties(physical_device, &properties);
 
   const uint32_t unclamped_api_version = properties.apiVersion;
-  if (vulkan_instance->api_version() < VK_MAKE_API_VERSION(0, 1, 1, 0)) {
-    // From the VkApplicationInfo specification:
-    //
-    // "The Khronos validation layers will treat apiVersion as the highest API
-    // version the application targets, and will validate API usage against the
-    // minimum of that version and the implementation version (instance or
-    // device, depending on context). If an application tries to use
-    // functionality from a greater version than this, a validation error will
-    // be triggered."
-    //
-    // "Vulkan 1.0 implementations were required to return
-    // VK_ERROR_INCOMPATIBLE_DRIVER if apiVersion was larger than 1.0."
-    properties.apiVersion =
-        VK_MAKE_API_VERSION(0, 1, 0, VK_API_VERSION_PATCH(properties.apiVersion));
-  }
+  // The physical device may expose a newer API than the application instance
+  // negotiated (for example, OpenXR's reported maximum Vulkan version). Do not
+  // enable or use device-version functionality beyond VkApplicationInfo.apiVersion.
+  properties.apiVersion = std::min(properties.apiVersion, vulkan_instance->api_version());
 
   VkPhysicalDeviceFeatures supported_features = {};
   ifn.vkGetPhysicalDeviceFeatures(physical_device, &supported_features);
