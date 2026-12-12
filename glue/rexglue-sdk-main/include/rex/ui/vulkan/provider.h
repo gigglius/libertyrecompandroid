@@ -41,6 +41,11 @@ class VulkanProvider : public GraphicsProvider {
   static std::unique_ptr<VulkanProvider> Create(bool with_gpu_emulation, bool with_presentation,
                                                 bool with_native_shader_support = false,
                                                 bool with_dynamic_rendering = false);
+  // Android OpenXR publishes requirements before the graphics system creates its provider.
+  static void SetRuntimeRequirements(const VulkanRuntimeRequirements& requirements);
+  static void ClearRuntimeRequirements();
+  static bool GetRuntimeRequirements(VulkanRuntimeRequirements& requirements_out);
+
   static std::unique_ptr<VulkanProvider> CreateWithRuntimeRequirements(
       bool with_gpu_emulation, bool with_presentation, bool with_native_shader_support,
       bool with_dynamic_rendering, const VulkanRuntimeRequirements& runtime_requirements);
