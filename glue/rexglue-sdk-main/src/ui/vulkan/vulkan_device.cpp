@@ -92,7 +92,6 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
   VkPhysicalDeviceProperties properties = {};
   ifn.vkGetPhysicalDeviceProperties(physical_device, &properties);
 
-  const uint32_t unclamped_api_version = properties.apiVersion;
   // The physical device may expose a newer API than the application instance
   // negotiated (for example, OpenXR's reported maximum Vulkan version). Do not
   // enable or use device-version functionality beyond VkApplicationInfo.apiVersion.
