@@ -184,18 +184,31 @@ bool CreateOpenXRRuntime() {
   result = get_proc(runtime->instance, "xrGetSystem",
       reinterpret_cast<PFN_xrVoidFunction*>(&get_system));
   if (XR_FAILED(result) || !get_system) { LogXrError("resolve xrGetSystem", result); return false; }
-#define LOAD_XR(name, member) \\
-  do { \\
-    PFN_xrVoidFunction function = nullptr; \\
-    result = get_proc(runtime->instance, #name, &function); \\
-    if (XR_FAILED(result) || !function) { LogXrError(#name, result); return false; } \\
-    runtime->member = reinterpret_cast<decltype(runtime->member)>(function); \\
-  } while (false)
-  LOAD_XR(xrGetVulkanGraphicsRequirements2KHR, get_graphics_requirements);
-  LOAD_XR(xrGetVulkanGraphicsDevice2KHR, get_graphics_device);
-  LOAD_XR(xrCreateVulkanInstanceKHR, create_vulkan_instance);
-  LOAD_XR(xrCreateVulkanDeviceKHR, create_vulkan_device);
-#undef LOAD_XR
+  result = get_proc(runtime->instance, "xrGetVulkanGraphicsRequirements2KHR",
+      reinterpret_cast<PFN_xrVoidFunction*>(&runtime->get_graphics_requirements));
+  if (XR_FAILED(result) || !runtime->get_graphics_requirements) {
+    LogXrError("resolve xrGetVulkanGraphicsRequirements2KHR", result);
+    return false;
+  }
+  result = get_proc(runtime->instance, "xrGetVulkanGraphicsDevice2KHR",
+      reinterpret_cast<PFN_xrVoidFunction*>(&runtime->get_graphics_device));
+  if (XR_FAILED(result) || !runtime->get_graphics_device) {
+    LogXrError("resolve xrGetVulkanGraphicsDevice2KHR", result);
+    return false;
+  }
+  result = get_proc(runtime->instance, "xrCreateVulkanInstanceKHR",
+      reinterpret_cast<PFN_xrVoidFunction*>(&runtime->create_vulkan_instance));
+  if (XR_FAILED(result) || !runtime->create_vulkan_instance) {
+    LogXrError("resolve xrCreateVulkanInstanceKHR", result);
+    return false;
+  }
+  result = get_proc(runtime->instance, "xrCreateVulkanDeviceKHR",
+      reinterpret_cast<PFN_xrVoidFunction*>(&runtime->create_vulkan_device));
+  if (XR_FAILED(result) || !runtime->create_vulkan_device) {
+    LogXrError("resolve xrCreateVulkanDeviceKHR", result);
+    return false;
+  }
+
 
   XrSystemGetInfo system_info{XR_TYPE_SYSTEM_GET_INFO};
   system_info.formFactor = XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY;
