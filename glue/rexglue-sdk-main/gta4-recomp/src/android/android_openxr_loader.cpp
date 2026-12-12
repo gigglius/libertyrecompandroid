@@ -45,6 +45,7 @@ struct OpenXRRuntime {
   std::atomic<bool> android_resumed{false};
   std::atomic<bool> session_running{false};
   std::atomic<bool> session_ready{false};
+  std::atomic<bool> exit_requested{false};
   struct EyeSwapchain {
     XrSwapchain handle = XR_NULL_HANDLE;
     int64_t format = 0;
@@ -322,6 +323,9 @@ bool CreateAndroidOpenXRSession(VulkanProvider* provider) {
 
   // OpenXR event processing is independent of SDL's render thread. READY is
   // not sufficient by itself: Android must also have resumed before begin.
+  // This worker never submits Vulkan work. The GTA/ReXGlue renderer must hold
+  // VulkanDevice::AcquireQueue(queue_family, 0) across every vkQueue* call;
+  // that guard owns the same recursive mutex used by the normal renderer.
   auto runtime = g_runtime;
   std::thread([runtime]() {
     auto create_eye_swapchains = [runtime]() -> bool {
@@ -399,6 +403,7 @@ bool CreateAndroidOpenXRSession(VulkanProvider* provider) {
           state = changed.state;
           runtime->session_ready.store(state == XR_SESSION_STATE_READY);
           if (state == XR_SESSION_STATE_STOPPING && runtime->session_running.exchange(false)) {
+            runtime->exit_requested.store(false);
             const XrResult ended = runtime->end_session(runtime->session);
             if (XR_FAILED(ended)) LogXrError("xrEndSession", ended);
           }
@@ -420,15 +425,19 @@ bool CreateAndroidOpenXRSession(VulkanProvider* provider) {
         XrResult begun = runtime->begin_session(runtime->session, &begin_info);
         if (XR_SUCCEEDED(begun)) {
           runtime->session_running.store(true);
+          runtime->exit_requested.store(false);
           if (runtime->eyes[0].handle == XR_NULL_HANDLE && !create_eye_swapchains()) {
             __android_log_print(ANDROID_LOG_ERROR, kTag, "Eye swapchain setup failed after session begin");
           }
         } else LogXrError("xrBeginSession", begun);
       }
-      if (!runtime->android_resumed.load() && runtime->session_running.load()) {
+      if (!runtime->android_resumed.load() && runtime->session_running.load() &&
+          !runtime->exit_requested.exchange(true)) {
         const XrResult requested = runtime->request_exit_session(runtime->session);
-        if (XR_FAILED(requested) && requested != XR_ERROR_SESSION_NOT_RUNNING)
+        if (XR_FAILED(requested) && requested != XR_ERROR_SESSION_NOT_RUNNING) {
+          runtime->exit_requested.store(false);
           LogXrError("xrRequestExitSession", requested);
+        }
       }
       std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
