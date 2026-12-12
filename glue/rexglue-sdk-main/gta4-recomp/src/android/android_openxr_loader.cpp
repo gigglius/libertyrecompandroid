@@ -2,13 +2,13 @@
 // The SDL/Vulkan window path remains the fallback when any XR step fails.
 #define XR_USE_PLATFORM_ANDROID
 #define XR_USE_GRAPHICS_API_VULKAN
+#include <vulkan/vulkan.h>
 #include <openxr/openxr.h>
 #include <openxr/openxr_platform.h>
 
 #include <jni.h>
 #include <dlfcn.h>
 #include <android/log.h>
-#include <vulkan/vulkan.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -68,7 +68,7 @@ bool GetExtensionString(PFN_xrGetVulkanInstanceExtensionsKHR function, XrInstanc
   uint32_t length = 0;
   XrResult result = function(instance, system, 0, &length, nullptr);
   if (XR_FAILED(result) || length == 0) return false;
-  std::vector<char> buffer(length, '\\0');
+  std::vector<char> buffer(length, '\0');
   result = function(instance, system, length, &length, buffer.data());
   if (XR_FAILED(result)) return false;
   output.assign(buffer.data());
@@ -80,7 +80,7 @@ bool GetExtensionString(PFN_xrGetVulkanDeviceExtensionsKHR function, XrInstance 
   uint32_t length = 0;
   XrResult result = function(instance, system, 0, &length, nullptr);
   if (XR_FAILED(result) || length == 0) return false;
-  std::vector<char> buffer(length, '\\0');
+  std::vector<char> buffer(length, '\0');
   result = function(instance, system, length, &length, buffer.data());
   if (XR_FAILED(result)) return false;
   output.assign(buffer.data());
