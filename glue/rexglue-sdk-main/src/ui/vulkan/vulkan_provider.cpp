@@ -67,7 +67,8 @@ std::unique_ptr<VulkanProvider> VulkanProvider::CreateWithRuntimeRequirements(
       VulkanInstance::Create(with_presentation, enable_validation,
                              runtime_requirements.instance_extensions,
                              runtime_requirements.min_api_version,
-                             runtime_requirements.max_api_version);
+                             runtime_requirements.max_api_version,
+                             runtime_requirements.create_instance);
   if (!provider->vulkan_instance_) {
     return nullptr;
   }
@@ -97,7 +98,7 @@ std::unique_ptr<VulkanProvider> VulkanProvider::CreateWithRuntimeRequirements(
     provider->vulkan_device_ = VulkanDevice::CreateIfSupported(
         provider->vulkan_instance_.get(), selected, with_gpu_emulation, with_presentation,
         with_native_shader_support, with_dynamic_rendering,
-        runtime_requirements.device_extensions);
+        runtime_requirements.device_extensions, runtime_requirements.create_device);
     if (!provider->vulkan_device_) {
       REXLOG_ERROR("OpenXR-selected Vulkan physical device cannot satisfy ReXGlue requirements");
       return nullptr;
@@ -177,7 +178,7 @@ std::unique_ptr<VulkanProvider> VulkanProvider::CreateWithRuntimeRequirements(
       provider->vulkan_device_ = VulkanDevice::CreateIfSupported(
           provider->vulkan_instance_.get(), physical_device, with_gpu_emulation, with_presentation,
           with_native_shader_support, with_dynamic_rendering,
-          runtime_requirements.device_extensions);
+          runtime_requirements.device_extensions, runtime_requirements.create_device);
       if (provider->vulkan_device_) {
         break;
       }
