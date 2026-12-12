@@ -190,3 +190,11 @@ The Android bootstrap now attempts the complete pre-provider OpenXR setup after 
 - If any XR bootstrap step fails, it clears the provider hand-off and leaves ordinary Android Vulkan presentation selected.
 
 The graphics factory now has a real publication source for its conditional XR branch. This is still only the instance/system and Vulkan-provider negotiation stage: it does **not** create the OpenXR session, swapchains, frame loop, or per-eye GTA IV rendering. The new native source has not yet passed an Android NDK build or a Quest 3 runtime test, so compile/runtime correctness remains unverified.
+
+## Vulkan2 graphics binding and initial OpenXR session (2026-12-12)
+
+After the XR-aware provider successfully creates the Vulkan instance and device through the runtime callbacks, `VulkanGraphicsSystem::CreateProvider` now calls the Android session hook. The hook validates the provider's handles and selected graphics queue, then chains an `XrGraphicsBindingVulkan2KHR` into `XrSessionCreateInfo` and calls the resolved `xrCreateSession` for the HMD system. It uses the same instance, physical device, device, graphics queue-family index, and queue index 0 created/selected by ReXGlue. The session handle is retained with the OpenXR runtime state.
+
+If the runtime-owned Vulkan provider cannot be created, the graphics factory retries the ordinary Vulkan provider. If session creation fails, the created Vulkan provider remains available for the existing Android presentation fallback. The hook is Android-only.
+
+**Still not implemented:** Android activity/session READY/FOCUSED event handling, `xrBeginSession`, view configuration, swapchains, wait/begin/locate/acquire/render/release/end frame loop, and GTA IV per-eye rendering. Queue external synchronization for frame/swapchain calls must be implemented before those calls are introduced. No Android NDK build or Quest 3 runtime validation has been run for this change.
