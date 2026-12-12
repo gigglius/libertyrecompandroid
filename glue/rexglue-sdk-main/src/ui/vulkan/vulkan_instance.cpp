@@ -44,7 +44,8 @@ namespace vulkan {
 std::unique_ptr<VulkanInstance> VulkanInstance::Create(
     const bool with_surface, const bool try_enable_validation,
     const std::vector<std::string>& required_instance_extensions,
-    const uint32_t min_api_version, const uint32_t max_api_version) {
+    const uint32_t min_api_version, const uint32_t max_api_version,
+    const CreateCallback& create_callback) {
   std::unique_ptr<VulkanInstance> vulkan_instance(new VulkanInstance());
 
   // Load the RenderDoc API if connected.
@@ -427,8 +428,11 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(
   instance_create_info.ppEnabledLayerNames = enabled_layers.data();
   instance_create_info.enabledExtensionCount = uint32_t(enabled_extensions.size());
   instance_create_info.ppEnabledExtensionNames = enabled_extensions.data();
-  VkResult instance_create_result =
-      ifn.vkCreateInstance(&instance_create_info, nullptr, &vulkan_instance->instance_);
+  const auto create_instance = [&](VkInstance* instance) {
+    return create_callback ? create_callback(instance_create_info, instance)
+                           : ifn.vkCreateInstance(&instance_create_info, nullptr, instance);
+  };
+  VkResult instance_create_result = create_instance(&vulkan_instance->instance_);
 
   if (instance_create_result == VK_ERROR_LAYER_NOT_PRESENT ||
       instance_create_result == VK_ERROR_EXTENSION_NOT_PRESENT) {
@@ -441,8 +445,7 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(
     }
     instance_create_info.enabledLayerCount = 0;
     instance_create_info.enabledExtensionCount = uint32_t(enabled_implementation_extension_count);
-    instance_create_result =
-        ifn.vkCreateInstance(&instance_create_info, nullptr, &vulkan_instance->instance_);
+    instance_create_result = create_instance(&vulkan_instance->instance_);
   }
 
   if (instance_create_result != VK_SUCCESS) {
