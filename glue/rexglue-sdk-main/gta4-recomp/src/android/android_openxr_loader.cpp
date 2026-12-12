@@ -68,7 +68,7 @@ uint32_t ToVulkanApiVersion(XrVersion version) {
 
 bool PublishRuntimeRequirements(const std::shared_ptr<OpenXRRuntime>& runtime) {
   XrGraphicsRequirementsVulkan2KHR graphics_requirements{
-      XR_TYPE_GRAPHICS_REQUIREMENTS_VULKAN2_KHR};
+      XR_TYPE_GRAPHICS_REQUIREMENTS_VULKAN_KHR};
   XrResult xr_result = runtime->get_graphics_requirements(runtime->instance, runtime->system_id,
                                                            &graphics_requirements);
   if (XR_FAILED(xr_result)) {
