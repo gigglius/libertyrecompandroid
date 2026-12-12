@@ -45,10 +45,17 @@ Do not start the normal window presenter and an XR presenter as competing owners
 
 ### 2. Vulkan ownership and swapchain
 
-The XR runtime must be able to validate and use the Vulkan instance/device associated with the
-OpenXR session. Prefer `XR_KHR_vulkan_enable2` and its runtime-provided Vulkan creation functions,
-then adapt the RexGlue Vulkan device initialization to accept the XR-compatible instance/device
-rather than independently creating an unrelated device.
+The XR runtime must validate and use the exact Vulkan instance/device associated with the
+OpenXR session. The Android app now packages Khronos' `openxr_loader_for_android` AAR (loader
+1.0.34), and the matching Khronos OpenXR SDK headers are pinned as
+`thirdparty/OpenXR-SDK-Source` at `040046ba7934bf01265b6e95b8a2bd674a2f20f9`.
+
+Use `XR_KHR_vulkan_enable2`: its `xrCreateVulkanInstanceKHR` and
+`xrCreateVulkanDeviceKHR` callbacks must create the objects ReXGlue owns. The provider's current
+extension-list/physical-device-selector seam is insufficient by itself because it calls
+`vkCreateInstance` and `vkCreateDevice` directly. Extend the provider with creation callbacks that
+wrap the OpenXR enable2 functions, then select the runtime-compatible physical device using
+`xrGetVulkanGraphicsDevice2KHR`. Do not silently fall back to a separately created Vulkan device.
 
 Create OpenXR eye swapchains from the runtime's recommended view configuration. Each frame must
 follow the OpenXR wait/begin/acquire/wait/render/release/end sequence, using the predicted display
@@ -130,7 +137,9 @@ must use the same external synchronization discipline.
 - Quest 3 runtime/head/controller tracking: not yet verified on hardware.
 - Platform-neutral GTA4VR frame/action bridge: added to the GTA IV title target; Android build not yet run.
 - ReXGlue runtime Vulkan extension/device-selection seam: added; not yet called by Android XR bootstrap.
-- Android OpenXR loader/instance/system and Vulkan requirements negotiation: not implemented.
+- `XR_KHR_vulkan_enable2` runtime-owned Vulkan instance/device creation callbacks: not implemented.
+- Khronos Android OpenXR loader AAR and pinned SDK headers: added to the Android package/source setup.
+- Native Android loader initialization, OpenXR instance/system and Vulkan requirements negotiation: not implemented.
 - OpenXR session inside the GTA app: not implemented.
 - OpenXR eye swapchains connected to the GTA renderer: not implemented.
 - Stereo GTA camera rendering: not implemented.
