@@ -130,6 +130,20 @@ public class LibertyActivity extends SDLActivity {
 
     private static native boolean nativeInitializeOpenXRLoader(LibertyActivity activity);
 
+    private static native void nativeSetAndroidResumed(boolean resumed);
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        nativeSetAndroidResumed(true);
+    }
+
+    @Override
+    protected void onPause() {
+        nativeSetAndroidResumed(false);
+        super.onPause();
+    }
+
     /**
      * Device, GPU and driver facts of this launch in the data folder, so a
      * player without adb can attach them to a bug report.
