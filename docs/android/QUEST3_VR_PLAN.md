@@ -161,3 +161,10 @@ must use the same external synchronization discipline.
 - Stereo GTA camera rendering: not implemented.
 
 The separate OpenXR test app is a diagnostic gate, not the GTA IV VR port itself.
+
+## Android OpenXR loader bootstrap (2026-12-12)
+
+The Khronos Android loader AAR and pinned OpenXR headers are now included in the Android build. `LibertyActivity.loadLibraries()` calls the native bootstrap only after SDL has loaded `libmain.so`. The bootstrap loads `libopenxr_loader.so`, resolves `xrInitializeLoaderKHR` through `xrGetInstanceProcAddr(XR_NULL_HANDLE, ...)`, and initializes it with the JavaVM and a retained Activity context. Loader failure is logged and leaves the existing flat Android Vulkan path available.
+
+This is only loader initialization. It does not create `XrInstance`/`XrSystemId`, enable `XR_KHR_vulkan_enable2`, create Vulkan objects through the OpenXR runtime, or create a session. The next provider change must add runtime-owned `xrCreateVulkanInstanceKHR` and `xrCreateVulkanDeviceKHR` callbacks; extension-name validation plus a physical-device selector alone is insufficient for the enable2 creation path. The native bootstrap has not yet been built with the Android NDK or run on Quest 3.
+
