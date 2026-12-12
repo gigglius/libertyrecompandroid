@@ -81,7 +81,8 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
     const VulkanInstance* const vulkan_instance, const VkPhysicalDevice physical_device,
     const bool with_gpu_emulation, const bool with_swapchain,
     const bool with_native_shader_support, const bool with_dynamic_rendering,
-    const std::vector<std::string>& required_device_extensions) {
+    const std::vector<std::string>& required_device_extensions,
+    const CreateCallback& create_callback) {
   assert_not_null(vulkan_instance);
   assert_not_null(physical_device);
 
@@ -1025,8 +1026,9 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
 
   // Create the device.
 
-  const VkResult device_create_result =
-      ifn.vkCreateDevice(physical_device, &device_create_info, nullptr, &device->device_);
+  const VkResult device_create_result = create_callback
+      ? create_callback(physical_device, device_create_info, &device->device_)
+      : ifn.vkCreateDevice(physical_device, &device_create_info, nullptr, &device->device_);
   if (device_create_result != VK_SUCCESS) {
     REXLOG_ERROR(
         "Failed to create a Vulkan logical device from the physical device "
