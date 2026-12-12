@@ -394,6 +394,8 @@ bool CreateAndroidOpenXRSession(VulkanProvider* provider) {
     };
 
     XrSessionState state = XR_SESSION_STATE_UNKNOWN;
+    bool swapchains_ready = runtime->eyes[0].handle != XR_NULL_HANDLE &&
+                            runtime->eyes[1].handle != XR_NULL_HANDLE;
     while (runtime->session != XR_NULL_HANDLE) {
       XrEventDataBuffer event{XR_TYPE_EVENT_DATA_BUFFER};
       XrResult poll = runtime->poll_event(runtime->instance, &event);
@@ -418,17 +420,17 @@ bool CreateAndroidOpenXRSession(VulkanProvider* provider) {
       }
       if (poll != XR_EVENT_UNAVAILABLE && XR_FAILED(poll)) LogXrError("xrPollEvent", poll);
 
+      if (state == XR_SESSION_STATE_READY && !swapchains_ready) {
+        swapchains_ready = create_eye_swapchains();
+      }
       if (state == XR_SESSION_STATE_READY && runtime->android_resumed.load() &&
-          !runtime->session_running.load()) {
+          swapchains_ready && !runtime->session_running.load()) {
         XrSessionBeginInfo begin_info{XR_TYPE_SESSION_BEGIN_INFO};
         begin_info.primaryViewConfigurationType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
         XrResult begun = runtime->begin_session(runtime->session, &begin_info);
         if (XR_SUCCEEDED(begun)) {
           runtime->session_running.store(true);
           runtime->exit_requested.store(false);
-          if (runtime->eyes[0].handle == XR_NULL_HANDLE && !create_eye_swapchains()) {
-            __android_log_print(ANDROID_LOG_ERROR, kTag, "Eye swapchain setup failed after session begin");
-          }
         } else LogXrError("xrBeginSession", begun);
       }
       if (!runtime->android_resumed.load() && runtime->session_running.load() &&
