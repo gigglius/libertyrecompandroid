@@ -10,6 +10,7 @@
  */
 
 #include <algorithm>
+#include <mutex>
 #include <vector>
 
 #include <rex/cvar.h>
@@ -44,6 +45,33 @@ REXCVAR_DEFINE_BOOL(vulkan_prefer_fill_mode_non_solid, true, "UI/Vulkan",
 namespace rex {
 namespace ui {
 namespace vulkan {
+
+namespace {
+std::mutex runtime_requirements_mutex;
+VulkanRuntimeRequirements active_runtime_requirements;
+bool has_active_runtime_requirements = false;
+}  // namespace
+
+void VulkanProvider::SetRuntimeRequirements(
+    const VulkanRuntimeRequirements& requirements) {
+  std::lock_guard<std::mutex> lock(runtime_requirements_mutex);
+  active_runtime_requirements = requirements;
+  has_active_runtime_requirements = true;
+}
+
+void VulkanProvider::ClearRuntimeRequirements() {
+  std::lock_guard<std::mutex> lock(runtime_requirements_mutex);
+  active_runtime_requirements = {};
+  has_active_runtime_requirements = false;
+}
+
+bool VulkanProvider::GetRuntimeRequirements(
+    VulkanRuntimeRequirements& requirements_out) {
+  std::lock_guard<std::mutex> lock(runtime_requirements_mutex);
+  if (!has_active_runtime_requirements) return false;
+  requirements_out = active_runtime_requirements;
+  return true;
+}
 
 std::unique_ptr<VulkanProvider> VulkanProvider::Create(const bool with_gpu_emulation,
                                                        const bool with_presentation,
