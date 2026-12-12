@@ -30,6 +30,10 @@ struct VulkanRuntimeRequirements {
   // VK_NULL_HANDLE means no runtime-compatible physical device was found.
   std::function<VkPhysicalDevice(VkInstance, const std::vector<VkPhysicalDevice>&)>
       select_physical_device;
+  // XR_KHR_vulkan_enable2 may own Vulkan object creation; ReXGlue still owns
+  // the resulting handles and dispatch tables.
+  VulkanInstance::CreateCallback create_instance;
+  VulkanDevice::CreateCallback create_device;
 };
 
 class VulkanProvider : public GraphicsProvider {
