@@ -252,12 +252,15 @@ bool CreateAndroidOpenXRSession(VulkanProvider* provider) {
   }
   const uint32_t queue_family = device->queue_family_graphics_compute();
   if (queue_family == UINT32_MAX || queue_family >= device->queue_families().size() ||
-      device->queue_families()[queue_family].queues.empty()) {
+      !(device->queue_families()[queue_family].queue_flags & VK_QUEUE_GRAPHICS_BIT) ||
+      device->queue_families()[queue_family].queues.empty() ||
+      !device->queue_families()[queue_family].queues[0] ||
+      device->queue_families()[queue_family].queues[0]->queue == VK_NULL_HANDLE) {
     __android_log_print(ANDROID_LOG_ERROR, kTag, "Cannot create OpenXR session: no graphics queue is available");
     return false;
   }
 
-  XrGraphicsBindingVulkan2KHR binding{XR_TYPE_GRAPHICS_BINDING_VULKAN2_KHR};
+  XrGraphicsBindingVulkan2KHR binding{XR_TYPE_GRAPHICS_BINDING_VULKAN_KHR};
   binding.instance = instance->instance();
   binding.physicalDevice = device->physical_device();
   binding.device = device->device();
