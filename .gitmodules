@@ -157,3 +157,11 @@
 [submodule "glue/rexglue-sdk-main/thirdparty/tracy"]
 	path = glue/rexglue-sdk-main/thirdparty/tracy
 	url = https://github.com/wolfpld/tracy.git
+
+[submodule "thirdparty/GTA4VR"]
+	path = thirdparty/GTA4VR
+	url = https://github.com/bordplate/GTA4VR.git
+
+[submodule "thirdparty/OpenXR-SDK-Source"]
+	path = thirdparty/OpenXR-SDK-Source
+	url = https://github.com/KhronosGroup/OpenXR-SDK-Source.git

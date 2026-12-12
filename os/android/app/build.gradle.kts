@@ -69,3 +69,10 @@ android {
         abortOnError = false
     }
 }
+
+dependencies {
+    // Khronos OpenXR Android loader. The AAR contributes libopenxr_loader.so
+    // to the APK's arm64-v8a native library directory; native bootstrap code
+    // resolves the loader entry points at runtime after SDL loads libmain.so.
+    implementation("org.khronos.openxr:openxr_loader_for_android:1.0.34")
+}

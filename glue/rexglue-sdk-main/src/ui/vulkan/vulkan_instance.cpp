@@ -41,8 +41,11 @@ namespace rex {
 namespace ui {
 namespace vulkan {
 
-std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
-                                                       const bool try_enable_validation) {
+std::unique_ptr<VulkanInstance> VulkanInstance::Create(
+    const bool with_surface, const bool try_enable_validation,
+    const std::vector<std::string>& required_instance_extensions,
+    const uint32_t min_api_version, const uint32_t max_api_version,
+    const CreateCallback& create_callback) {
   std::unique_ptr<VulkanInstance> vulkan_instance(new VulkanInstance());
 
   // Load the RenderDoc API if connected.
@@ -128,11 +131,24 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
     ifn.vkEnumerateInstanceVersion(&vulkan_instance->api_version_);
   }
 
+  if (min_api_version > max_api_version || vulkan_instance->api_version_ < min_api_version) {
+    REXLOG_ERROR("Vulkan loader API version is outside the OpenXR runtime's required range");
+    return nullptr;
+  }
+  vulkan_instance->api_version_ = std::min(vulkan_instance->api_version_, max_api_version);
+
   // Enable extensions and layers.
 
   // Name pointers from `requested_extensions` will be used in the enabled
   // extensions vector.
   std::unordered_map<std::string, bool*> requested_extensions;
+  std::map<std::string, bool> required_extension_states;
+  for (const std::string& name : required_instance_extensions) {
+    if (!name.empty()) {
+      auto state = required_extension_states.emplace(name, false).first;
+      requested_extensions.try_emplace(name, &state->second);
+    }
+  }
 #if REX_PLATFORM_MAC && defined(VK_EXT_layer_settings)
   bool extension_ext_layer_settings = false;
   requested_extensions.emplace(VK_EXT_LAYER_SETTINGS_EXTENSION_NAME,
@@ -235,6 +251,14 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
     if (!*requested_extension_it->second) {
       enabled_extensions.emplace_back(requested_extension_it->first.c_str());
       *requested_extension_it->second = true;
+    }
+  }
+
+  for (const std::string& name : required_instance_extensions) {
+    const auto it = requested_extensions.find(name);
+    if (it == requested_extensions.end() || !*it->second) {
+      REXLOG_ERROR("Required runtime Vulkan instance extension '{}' is unavailable", name);
+      return nullptr;
     }
   }
 
@@ -368,9 +392,7 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
   // an instance object."
   // "Vulkan 1.0 implementations were required to return
   // VK_ERROR_INCOMPATIBLE_DRIVER if apiVersion was larger than 1.0."
-  application_info.apiVersion = vulkan_instance->api_version_ >= VK_MAKE_API_VERSION(0, 1, 1, 0)
-                                    ? VulkanDevice::kHighestUsedApiMinorVersion
-                                    : VK_MAKE_API_VERSION(0, 1, 0, 0);
+  application_info.apiVersion = vulkan_instance->api_version_;
 
   VkInstanceCreateInfo instance_create_info;
   instance_create_info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
@@ -406,8 +428,11 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
   instance_create_info.ppEnabledLayerNames = enabled_layers.data();
   instance_create_info.enabledExtensionCount = uint32_t(enabled_extensions.size());
   instance_create_info.ppEnabledExtensionNames = enabled_extensions.data();
-  VkResult instance_create_result =
-      ifn.vkCreateInstance(&instance_create_info, nullptr, &vulkan_instance->instance_);
+  const auto create_instance = [&](VkInstance* instance) {
+    return create_callback ? create_callback(instance_create_info, instance)
+                           : ifn.vkCreateInstance(&instance_create_info, nullptr, instance);
+  };
+  VkResult instance_create_result = create_instance(&vulkan_instance->instance_);
 
   if (instance_create_result == VK_ERROR_LAYER_NOT_PRESENT ||
       instance_create_result == VK_ERROR_EXTENSION_NOT_PRESENT) {
@@ -420,8 +445,7 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
     }
     instance_create_info.enabledLayerCount = 0;
     instance_create_info.enabledExtensionCount = uint32_t(enabled_implementation_extension_count);
-    instance_create_result =
-        ifn.vkCreateInstance(&instance_create_info, nullptr, &vulkan_instance->instance_);
+    instance_create_result = create_instance(&vulkan_instance->instance_);
   }
 
   if (instance_create_result != VK_SUCCESS) {

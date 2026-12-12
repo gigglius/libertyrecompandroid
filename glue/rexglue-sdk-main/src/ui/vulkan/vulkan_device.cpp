@@ -80,7 +80,9 @@ struct VulkanFeatures {
 std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
     const VulkanInstance* const vulkan_instance, const VkPhysicalDevice physical_device,
     const bool with_gpu_emulation, const bool with_swapchain,
-    const bool with_native_shader_support, const bool with_dynamic_rendering) {
+    const bool with_native_shader_support, const bool with_dynamic_rendering,
+    const std::vector<std::string>& required_device_extensions,
+    const CreateCallback& create_callback) {
   assert_not_null(vulkan_instance);
   assert_not_null(physical_device);
 
@@ -91,22 +93,10 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
   VkPhysicalDeviceProperties properties = {};
   ifn.vkGetPhysicalDeviceProperties(physical_device, &properties);
 
-  const uint32_t unclamped_api_version = properties.apiVersion;
-  if (vulkan_instance->api_version() < VK_MAKE_API_VERSION(0, 1, 1, 0)) {
-    // From the VkApplicationInfo specification:
-    //
-    // "The Khronos validation layers will treat apiVersion as the highest API
-    // version the application targets, and will validate API usage against the
-    // minimum of that version and the implementation version (instance or
-    // device, depending on context). If an application tries to use
-    // functionality from a greater version than this, a validation error will
-    // be triggered."
-    //
-    // "Vulkan 1.0 implementations were required to return
-    // VK_ERROR_INCOMPATIBLE_DRIVER if apiVersion was larger than 1.0."
-    properties.apiVersion =
-        VK_MAKE_API_VERSION(0, 1, 0, VK_API_VERSION_PATCH(properties.apiVersion));
-  }
+  // The physical device may expose a newer API than the application instance
+  // negotiated (for example, OpenXR's reported maximum Vulkan version). Do not
+  // enable or use device-version functionality beyond VkApplicationInfo.apiVersion.
+  properties.apiVersion = std::min(properties.apiVersion, vulkan_instance->api_version());
 
   VkPhysicalDeviceFeatures supported_features = {};
   ifn.vkGetPhysicalDeviceFeatures(physical_device, &supported_features);
@@ -199,6 +189,13 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
   // Name pointers from `requested_extensions` will be used in the enabled
   // extensions vector.
   std::unordered_map<std::string, bool*> requested_extensions;
+  std::map<std::string, bool> required_extension_states;
+  for (const std::string& name : required_device_extensions) {
+    if (!name.empty()) {
+      auto state = required_extension_states.emplace(name, false).first;
+      requested_extensions.try_emplace(name, &state->second);
+    }
+  }
 
   const auto request_promoted_extension = [&](const char* const name, uint32_t const major,
                                               uint32_t const minor, bool* const supported_ptr) {
@@ -379,6 +376,14 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
           *requested_extension_it->second = true;
         }
       }
+    }
+  }
+
+  for (const std::string& name : required_device_extensions) {
+    const auto it = requested_extensions.find(name);
+    if (it == requested_extensions.end() || !*it->second) {
+      REXLOG_WARN("Required runtime Vulkan device extension '{}' is unavailable", name);
+      return nullptr;
     }
   }
 
@@ -1021,8 +1026,9 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
 
   // Create the device.
 
-  const VkResult device_create_result =
-      ifn.vkCreateDevice(physical_device, &device_create_info, nullptr, &device->device_);
+  const VkResult device_create_result = create_callback
+      ? create_callback(physical_device, device_create_info, &device->device_)
+      : ifn.vkCreateDevice(physical_device, &device_create_info, nullptr, &device->device_);
   if (device_create_result != VK_SUCCESS) {
     REXLOG_ERROR(
         "Failed to create a Vulkan logical device from the physical device "

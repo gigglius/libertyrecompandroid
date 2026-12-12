@@ -121,6 +121,27 @@ public class LibertyActivity extends SDLActivity {
                     + "/files/" + LAUNCH_REPORT + ".");
         }
         super.loadLibraries();
+        // SDL's native library is now loaded, so its JNI entry point is safe to call.
+        // OpenXR loader failure is non-fatal: the regular Android Vulkan path remains usable.
+        if (!nativeInitializeOpenXRLoader(this)) {
+            Log.w(TAG, "OpenXR loader initialization failed; continuing with flat Android presentation");
+        }
+    }
+
+    private static native boolean nativeInitializeOpenXRLoader(LibertyActivity activity);
+
+    private static native void nativeSetAndroidResumed(boolean resumed);
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        nativeSetAndroidResumed(true);
+    }
+
+    @Override
+    protected void onPause() {
+        nativeSetAndroidResumed(false);
+        super.onPause();
     }
 
     /**

@@ -11,6 +11,7 @@
  */
 
 #include <string>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -27,12 +28,17 @@ std::string ConsumeCommandCounters(uint32_t frames);
 
 class VulkanDevice {
  public:
+  using CreateCallback =
+      std::function<VkResult(VkPhysicalDevice, const VkDeviceCreateInfo&, VkDevice*)>;
+
   static std::unique_ptr<VulkanDevice> CreateIfSupported(const VulkanInstance* vulkan_instance,
                                                          VkPhysicalDevice physical_device,
                                                          bool with_gpu_emulation,
                                                          bool with_swapchain,
                                                          bool with_native_shader_support = false,
-                                                         bool with_dynamic_rendering = false);
+                                                         bool with_dynamic_rendering = false,
+                                                         const std::vector<std::string>& required_device_extensions = {},
+                                                         const CreateCallback& create_callback = {});
 
   VulkanDevice(const VulkanDevice&) = delete;
   VulkanDevice& operator=(const VulkanDevice&) = delete;
