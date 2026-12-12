@@ -177,6 +177,7 @@ if(APPLE AND LIBERTY_RECOMP_TARGET_PLATFORM STREQUAL "desktop")
         ${CMAKE_CURRENT_SOURCE_DIR}/../thirdparty/crypto
         ${CMAKE_CURRENT_SOURCE_DIR}/../thirdparty/imgui
         ${CMAKE_CURRENT_SOURCE_DIR}/../thirdparty/inja/third_party/include
+        ${LIBERTY_RECOMP_WORKSPACE_ROOT}/thirdparty/OpenXR-SDK-Source/include
     )
     # This hook shares the native temporal camera/history policy headers.
     set_property(SOURCE src/gta4_native_hooks.cpp APPEND PROPERTY INCLUDE_DIRECTORIES
@@ -360,6 +361,7 @@ elseif(ANDROID)
         z
         android
         log
+        dl
     )
 
     rexglue_configure_target(LibertyRecomp GPU_PLUGINS xenos gta4-native)
