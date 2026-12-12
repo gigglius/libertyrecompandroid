@@ -25,7 +25,14 @@ std::string VulkanGraphicsSystem::name() const {
 }
 
 void VulkanGraphicsSystem::CreateProvider(bool with_presentation) {
-  provider_ = rex::ui::vulkan::VulkanProvider::Create(true, with_presentation);
+  rex::ui::vulkan::VulkanRuntimeRequirements runtime_requirements;
+  if (rex::ui::vulkan::VulkanProvider::GetRuntimeRequirements(runtime_requirements)) {
+    provider_ = rex::ui::vulkan::VulkanProvider::CreateWithRuntimeRequirements(
+        true, with_presentation, false, false, runtime_requirements);
+  } else {
+    // No OpenXR runtime is active: preserve the ordinary Android window path.
+    provider_ = rex::ui::vulkan::VulkanProvider::Create(true, with_presentation);
+  }
 }
 
 std::unique_ptr<CommandProcessor> VulkanGraphicsSystem::CreateCommandProcessor() {
