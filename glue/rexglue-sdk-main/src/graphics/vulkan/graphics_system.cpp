@@ -14,9 +14,11 @@
 #include <rex/system/kernel_state.h>
 #include <rex/ui/vulkan/provider.h>
 
+#if defined(__ANDROID__)
 namespace rex::ui::vulkan {
 bool CreateAndroidOpenXRSession(VulkanProvider* provider);
 }  // namespace rex::ui::vulkan
+#endif
 
 namespace rex::graphics::vulkan {
 
@@ -33,13 +35,17 @@ void VulkanGraphicsSystem::CreateProvider(bool with_presentation) {
   if (rex::ui::vulkan::VulkanProvider::GetRuntimeRequirements(runtime_requirements)) {
     provider_ = rex::ui::vulkan::VulkanProvider::CreateWithRuntimeRequirements(
         true, with_presentation, false, false, runtime_requirements);
+#if defined(__ANDROID__)
     if (provider_) {
-      // The OpenXR session must bind the exact instance/device/queue selected
-      // and created through the runtime's XR_KHR_vulkan_enable2 callbacks.
+      // Bind the exact instance/device/queue created through enable2.
       if (!rex::ui::vulkan::CreateAndroidOpenXRSession(provider_.get())) {
         REXLOG_WARN("OpenXR session creation failed; Vulkan provider remains available for fallback presentation");
       }
+    } else {
+      REXLOG_WARN("OpenXR Vulkan provider creation failed; retrying ordinary Android Vulkan provider");
+      provider_ = rex::ui::vulkan::VulkanProvider::Create(true, with_presentation);
     }
+#endif
   } else {
     // No OpenXR runtime is active: preserve the ordinary Android window path.
     provider_ = rex::ui::vulkan::VulkanProvider::Create(true, with_presentation);
