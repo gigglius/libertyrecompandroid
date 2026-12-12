@@ -106,9 +106,11 @@ The Vulkan provider now exposes `VulkanRuntimeRequirements` and
   or `VK_NULL_HANDLE`; ReXGlue rejects a different or unavailable device.
 
 The required extension lists are checked against the implementation's advertised extensions
-and enabled during ReXGlue's normal instance/device creation. The old `Create(...)` entry
-point delegates with an empty requirements object, preserving non-XR startup. The OpenXR
-callback path is strict: it will not silently fall back to a different GPU.
+and enabled during ReXGlue's normal instance/device creation. The runtime's minimum/maximum
+Vulkan API version is also passed through; the instance create info uses the negotiated version,
+and physical-device capabilities are clamped to it. The old `Create(...)` entry point delegates
+with an empty requirements object, preserving non-XR startup. The OpenXR callback path is
+strict: it will not silently fall back to a different GPU.
 
 This is an integration seam, not an OpenXR implementation. No Android code currently calls
 `CreateWithRuntimeRequirements`. The next XR bootstrap must initialize the Khronos Android
@@ -116,8 +118,10 @@ loader, create the OpenXR instance/system, query Vulkan requirements and require
 strings, then invoke the provider with the extension lists and a selector that calls
 `xrGetVulkanGraphicsDeviceKHR` for the already-created Vulkan instance. It must also ensure
 the chosen Vulkan API version is within the runtime's reported min/max range before device
-creation. The XR session binding must use ReXGlue's exact instance/device/graphics queue;
-queue access must remain externally synchronized with OpenXR frame/swapchain operations.
+creation. The XR session binding must use ReXGlue's exact instance/device/graphics queue. The selected
+graphics queue is exposed through `queue_family_graphics_compute()` and `AcquireQueue(family, 0)`;
+the returned acquisition holds ReXGlue's queue mutex. OpenXR calls that may touch that queue
+must use the same external synchronization discipline.
 
 ## Current status
 
