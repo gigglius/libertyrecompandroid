@@ -176,3 +176,17 @@ The runtime requirements can be published and retrieved through a mutex-protecte
 
 **Not yet complete:** the current Android bootstrap still only calls `xrInitializeLoaderKHR`. It does not yet create an `XrInstance`/`XrSystemId`, resolve the enable2 functions, query runtime extension strings/API bounds, construct the callbacks, or publish runtime requirements. Thus the graphics factory's XR branch is wired but not yet activated at runtime. No Android build or Quest 3 test has validated these changes.
 
+
+## Android runtime-requirements publication (2026-12-12)
+
+The Android bootstrap now attempts the complete pre-provider OpenXR setup after loader initialization:
+
+- Enumerates runtime instance extensions and requires both `XR_KHR_android_create_instance` and `XR_KHR_vulkan_enable2`.
+- Creates the OpenXR instance with the retained JavaVM/Activity Android create-info chain, then requests the HMD system.
+- Resolves the enable2 Vulkan commands through `xrGetInstanceProcAddr` and queries the runtime's Vulkan API version bounds.
+- Converts the OpenXR version encoding into Vulkan's API-version encoding; the two encodings are not interchangeable.
+- Publishes Vulkan instance/device creation callbacks that call `xrCreateVulkanInstanceKHR` and `xrCreateVulkanDeviceKHR`, plus a strict physical-device selector using `xrGetVulkanGraphicsDevice2KHR`.
+- Uses the enable2 creation wrappers to merge runtime-required Vulkan extensions. It deliberately does not call the legacy `xrGetVulkanInstanceExtensionsKHR` / `xrGetVulkanDeviceExtensionsKHR` commands, which belong to `XR_KHR_vulkan_enable`, not the enable2-only path.
+- If any XR bootstrap step fails, it clears the provider hand-off and leaves ordinary Android Vulkan presentation selected.
+
+The graphics factory now has a real publication source for its conditional XR branch. This is still only the instance/system and Vulkan-provider negotiation stage: it does **not** create the OpenXR session, swapchains, frame loop, or per-eye GTA IV rendering. The new native source has not yet passed an Android NDK build or a Quest 3 runtime test, so compile/runtime correctness remains unverified.
